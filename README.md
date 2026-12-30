@@ -2,7 +2,7 @@
 
 # Nathalaunch
 
-**[Download the Android APK](https://github.com/Ludwiguwo/nathalaunch/releases/download/v0.2.0-preview/Nathalaunch-0.2.0-preview.apk)** &nbsp; [Release notes and checksums](https://github.com/Ludwiguwo/nathalaunch/releases/tag/v0.2.0-preview) &nbsp; [All ten themes](docs/THEMES.md)
+**[Download the Android APK](https://github.com/Ludwiguwo/nathalaunch/releases/download/v0.3.0-preview/Nathalaunch-0.3.0-preview.apk)** &nbsp; [Release notes and checksums](https://github.com/Ludwiguwo/nathalaunch/releases/tag/v0.3.0-preview) &nbsp; [Widgets](docs/WIDGETS.md) &nbsp; [All ten themes](docs/THEMES.md)
 
 A free, open-source Android Home app for one-handed use. Put favorites within thumb reach, slide along either edge to find an app, and swipe a row to see its shortcuts, notifications, and widgets.
 
@@ -18,12 +18,24 @@ Nathalaunch is an independent implementation inspired by Niagara Launcher. See t
 
 ## Try it
 
-1. Install the [0.2.0 preview APK](https://github.com/Ludwiguwo/nathalaunch/releases/download/v0.2.0-preview/Nathalaunch-0.2.0-preview.apk) on an Android 9+ phone or tablet. Open **Nathalaunch** from the app list.
+1. Install the [0.3.0 preview APK](https://github.com/Ludwiguwo/nathalaunch/releases/download/v0.3.0-preview/Nathalaunch-0.3.0-preview.apk) on an Android 9+ phone or tablet. Open **Nathalaunch** from the app list.
 2. Select your favorites in the order you want them. Drag their handles to reorder, then tap **Done**. You can also skip this step.
 3. Choose **Try it first** to explore. Choose **Choose Home** to use it as your default launcher. Android controls the final selection.
 4. To change back, go to **Android Settings > Apps > Default apps > Home app** and select your previous launcher. Some devices put this under **Choose default apps**.
 
 The preview uses a local development signing key and the application ID `org.nathalaunch.launcher.preview`. It can coexist with the production package. To update a preview in place, use the same signing key. A build from another machine can have a different key. Export your layout before replacing a build or removing the app.
+
+## Widgets
+
+Swipe up on the round button, then open **Widgets > Below date**. Choose **Checklist**, tap **Done**, and add a task right on Home. Hold the card to resize it, change its colors or move it into an app's pop-up. Use the **+** in the editor to add a second widget and swipe between them.
+
+<p>
+  <img src="docs/screenshots/widget-picker.png" alt="Widget gallery with search and previews for built-in cards and installed apps" width="30%">
+  <img src="docs/screenshots/widget-editor.png" alt="Styling the agenda with a gold background and a live preview" width="30%">
+  <img src="docs/screenshots/widget-forecast.png" alt="Hourly forecast in a four-page stack above favorites" width="30%">
+</p>
+
+Mix [twelve built-in widgets](docs/WIDGETS.md) with Android widgets from your apps. Each of the four Home areas and each app or folder pop-up fits up to four widgets. Choose a swipeable stack, a list, a grid or a layout that pairs widgets on wide screens.
 
 ## Themes
 
@@ -43,7 +55,7 @@ To make your own, adjust **Appearance**, then open **Themes > My themes > Save c
 | Hold an app | Edit favorites, rename, change its icon, set up a pop-up, or open app info. |
 | Tap the round button | Search. Swipe it up for launcher settings or hold it to assign either action. |
 | Tap the time or date | Open alarms or the agenda. Hold the time or date for clock and widget settings. |
-| Hold a widget | Change its height or order. Swipe sideways to move through a stack. |
+| Hold a widget | Edit its content, size, style or layout. Swipe sideways or tap a dot to switch pages. |
 | Double-tap an edge | Lock the screen after enabling the gesture and its Android accessibility service. |
 
 **Keyboard** - Type letters to search, use 1-9 to launch by position, Tab for all apps, Esc to go back, Ctrl+S for settings, and Ctrl+A for the agenda. The command key also works when Android passes it through.

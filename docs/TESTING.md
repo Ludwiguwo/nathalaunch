@@ -2,7 +2,7 @@
 
 ## Automated checks
 
-Use a disposable emulator with an unlocked personal profile, a keyboard, and at least one launchable app. The UI suite temporarily switches the debug app's setup to a small test list, then restores it after each test. A terminated test process can interrupt that restoration.
+Use a disposable emulator with an unlocked personal profile, a keyboard, and at least one launchable app. Keep a different launcher as the default Home app during instrumentation. Android 9 can reopen the debug activity while the test runner is trying to close it. The UI suite temporarily switches the debug app's setup to a small test list, then restores it after each test. A terminated test process can interrupt that restoration.
 
 ```sh
 ./gradlew check assembleDebug assembleDebugAndroidTest assemblePreview assembleRelease
@@ -16,7 +16,7 @@ adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 adb shell am instrument -w org.nathalaunch.launcher.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Check the instrumentation summary for `OK (15 tests)`. The process exit code alone is insufficient. Debug and release share a package name. Avoid installing the debug APK on a device with a production setup.
+Check the instrumentation summary for `OK (25 tests)`. The process exit code alone is insufficient. Debug and release share a package name. Avoid installing the debug APK on a device with a production setup.
 
 Verify the optimized preview before installing it.
 
@@ -28,6 +28,30 @@ adb install -r "$apk"
 adb shell am start -n org.nathalaunch.launcher.preview/org.nathalaunch.launcher.MainActivity
 adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME
 ```
+
+## Preview 0.3.0 results
+
+- All 28 local tests passed. The widget cases cover migration from 0.2.0, independent copies, moves and replacements, size bounds, timers, calendar dates and backup filtering.
+- All 25 instrumented tests passed on each AOSP emulator running Android 9 (API 28), Android 15 (API 35) and Android 16 (API 36). The new interactions include changing a note and a checklist, dragging to resize, changing colors, switching pages, moving a pop-up widget to Home, canceling a replacement, choosing apps and dates, and navigating months and time zones.
+- Debug, optimized preview and unsigned release builds succeeded. Lint reported zero errors and five dependency update suggestions.
+- Installing the optimized 0.3.0 preview over 0.2.0 kept favorites on all three emulators. The Android 15 phone retained the same Android Clock widget ID. The old clock still worked after adding a Tokyo clock and switching pages. The Android 9 gallery showed two columns at 320 dp. A tablet displayed two different Home widgets side by side.
+
+## Widget checks
+
+The instrumentation APK includes two test providers. Install both debug APKs as above, open **Widgets** in the debug launcher, choose an empty Home area and switch to **Apps** in the gallery. These providers belong to the separate test package and are absent from the preview.
+
+| Scenario | Steps and observed behavior |
+| --- | --- |
+| Setup and reconfiguration | Choose **Widget test counter**. Cancel setup and verify that the pending ID disappears from `adb shell dumpsys appwidget`. Add it again and save. Tap the button once, then hold the button. The editor opened without another tap. Canceling **Configure widget** kept the original counter. Saving again incremented its setup count. |
+| Responsive sizing | Change width and height in **Size**. On Android 15 the counter reported 298 x 120 dp, then 251 x 197 dp. Android 9 reported 216 x 120 dp, then 216 x 232 dp. Moving the counter to a folder retained the live Android binding. |
+| Scrolling and setup later | On Android 15 add **Scrolling test list**. It appeared without an initial setup prompt. Scroll the list vertically from items 1-4 to 4-7, swipe sideways to another card and return. The launcher stayed on Home. **Configure widget** opened setup on demand. |
+| Missing provider | On Android 9 an update of the test package without the counter provider left a replacement button. Choosing **Today** filled the same slot. |
+| Automatic rotation | On Android 15 set a stack to 15 seconds. The active page advanced on Home and stayed put while settings were open. |
+| Calendar and forecast | Synthetic events appeared in Agenda and as month markers in Calendar. Selecting Vienna produced an hourly forecast. Tapping the strip changed it to days. |
+| Playback | A silent test media session supplied the track and received play and pause callbacks. Placing **Now playing** below favorites removed the duplicate launcher player with **Avoid duplicate details** enabled. |
+| Focus timer | With notifications allowed, start a one-minute session and leave Home for Android Settings. Android 15 delivered a single completion notification while the launcher process was alive. The backup alarm is inexact and can run late. |
+
+The Android 15 AOSP Calendar app's own widget failed with populated events in both Launcher3 and Nathalaunch. Logcat reported a `ClassCastException` in the provider's `CalendarAppWidgetService$CalendarFactory.getItemId`. Nathalaunch's built-in Agenda and Calendar displayed the same data. The [widget guide](WIDGETS.md) covers the controls and limitations.
 
 ## Preview 0.2.0 results
 
@@ -51,7 +75,7 @@ adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c 
 | Break reminders | Give usage and notification access to a test installation. Start a five-minute timer for Calculator, briefly visit Home, then reopen it. | Android 9 delivered a reminder for five minutes of use. Tapping the notification brought Home back. |
 | Icons and backups | Use an appfilter test pack, change to app-colored dots, export a setup, switch themes, remove a favorite and restore. | Direct and fallback icons displayed. The document-picker round trip restored the original theme, folder and ten favorites. The JSON excluded location and widget IDs. |
 
-Manual checks used development builds and synthetic data. The test apps, virtual devices and their private data are outside the source distribution. The screenshots are emulator captures.
+Manual checks used development builds and synthetic data. The source includes the two widget providers in the test APK. Other fixture apps, virtual devices and their private data are outside the distribution. The screenshots are emulator captures.
 
 ## Coverage still needed
 
