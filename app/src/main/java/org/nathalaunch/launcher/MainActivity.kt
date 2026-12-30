@@ -84,6 +84,12 @@ class MainActivity : ComponentActivity() {
         setContent { LauncherDesign(vm) { DailyProvider { LauncherRoot() } } }
     }
 
+    @Suppress("DEPRECATION")
+    @Deprecated("For AppWidgetHost configuration results")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!widgets.onResult(requestCode, resultCode)) super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         widgets.save(outState)
         files.save(outState)

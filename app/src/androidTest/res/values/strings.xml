@@ -1,0 +1,12 @@
+<resources>
+    <string name="test_widget_name">Widget test counter</string>
+    <string name="test_widget_action">Count a tap</string>
+    <string name="test_widget_size">Adaptive widget</string>
+    <string name="test_widget_status">Setup %1$d / Taps %2$d</string>
+    <string name="test_widget_dimensions">%1$d x %2$d dp</string>
+    <string name="test_widget_configure">Save widget setup</string>
+    <string name="test_widget_cancel">Cancel setup</string>
+    <string name="test_list_name">Scrolling test list</string>
+    <string name="test_list_status">Scroll test / Setup %1$d</string>
+    <string name="test_list_row">Item %1$d</string>
+</resources>

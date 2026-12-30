@@ -1,6 +1,5 @@
 package org.nathalaunch.launcher
 
-import android.appwidget.AppWidgetHostView
 import android.content.ContentUris
 import android.content.Intent
 import android.provider.CalendarContract
@@ -10,9 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -24,16 +20,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -65,7 +58,7 @@ fun weatherSymbol(code: Int): ImageVector = when (code) {
 }
 
 @Composable
-fun HomeHeader() {
+fun HomeHeader(cards: Set<Builtin>) {
     val vm = model
     val host = activity
     val dir = directory
@@ -77,12 +70,13 @@ fun HomeHeader() {
         platformStyle = PlatformTextStyle(includeFontPadding = false))
     val clockFace = clock.family(face)
     val edit = { vm.open(Page.Clock) }
-    val forecast = day.forecast
+    val today = Builtin.Today in cards
+    val forecast = day.forecast.takeUnless { today || Builtin.Weather in cards }
     val top = if (LocalWide.current) 8.dp else 0.dp
     Column(Modifier.fillMaxWidth().padding(top = top)) {
         if (vm.setup.popup(CLOCK_WIDGET).widgets.isNotEmpty()) {
-            if (!(vm.current?.page == Page.WidgetList && vm.current?.id == CLOCK_WIDGET)) WidgetStack(CLOCK_WIDGET)
-        } else if (clock != ClockStyle.Hidden) {
+            WidgetStack(CLOCK_WIDGET)
+        } else if (!today && clock != ClockStyle.Hidden) {
             val is24 = host.hours24(look.format)
             val h = time.format(DateTimeFormatter.ofPattern(if (is24) "HH" else "h"))
             val m = time.format(DateTimeFormatter.ofPattern("mm"))
@@ -98,7 +92,7 @@ fun HomeHeader() {
                 maxLines = if (clock == ClockStyle.Stacked) 2 else 1,
                 fontWeight = clock.weight())
         }
-        if (look.showDate || forecast != null || look.battery) {
+        if (!today && (look.showDate || forecast != null || look.battery)) {
             FlowRow(Modifier.fillMaxWidth().heightIn(min = 34.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 if (look.showDate) Text(time.format(DateTimeFormatter.ofPattern(
@@ -120,7 +114,7 @@ fun HomeHeader() {
                 }, color = ink.copy(.88f), fontFamily = face, style = style, fontSize = 15.sp)
             }
         }
-        day.appointments.firstOrNull()?.let { event ->
+        if (!today && Builtin.Agenda !in cards) day.appointments.firstOrNull()?.let { event ->
             val whenText = if (event.day > time.toLocalDate()) event.day.format(DateTimeFormatter.ofPattern("EEE"))
                 else host.eventTime(event)
             Text(whenText + "  " + event.title,
@@ -128,16 +122,12 @@ fun HomeHeader() {
                     .padding(vertical = 4.dp),
                 color = ink, fontFamily = face, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
         }
-        // AppWidgetHost allows a single live view per ID. The editor owns it while open.
-        if (vm.setup.popup(HOME).widgets.isNotEmpty() &&
-            !(vm.current?.page == Page.WidgetList && vm.current?.id == HOME)) WidgetStack(HOME)
-        day.player?.let { MediaCard(it) }
         Spacer(Modifier.height(10.dp))
     }
 }
 
 @Composable
-private fun MediaCard(player: Player) {
+fun MediaCard(player: Player) {
     val host = activity
     val vm = model
     val dir = directory
@@ -167,62 +157,6 @@ private fun MediaCard(player: Player) {
                 if (player.playing) Icon(Icons.Outlined.Pause, "Pause") else Icon(Icons.Outlined.PlayArrow, "Play")
             }
             IconButton(onClick = controls::skipToNext, modifier = Modifier.size(38.dp)) { Icon(Icons.Outlined.SkipNext, "Next") }
-        }
-    }
-}
-
-@Composable
-fun WidgetStack(owner: String) {
-    val vm = model
-    val host = activity
-    val controller = host.widgets
-    val popup = vm.setup.popup(owner)
-    val ids = popup.widgets
-    if (ids.isEmpty()) return
-    val columns = if (LocalWide.current && owner == HOME && vm.behavior.twoWidgets && ids.size > 1) 2 else 1
-    val pages = ids.chunked(columns)
-    val pager = rememberPagerState(pageCount = { pages.size })
-    val edit = { vm.open(Page.WidgetList, owner) }
-    Column(Modifier.padding(vertical = 6.dp)) {
-        HorizontalPager(pager, Modifier.fillMaxWidth().height(popup.widgetHeight.dp)
-            .semantics { customActions = listOf(CustomAccessibilityAction("Edit widgets") { edit(); true }) },
-            pageSpacing = 10.dp) { index ->
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                pages[index].forEach { id ->
-                    key(id) {
-                        val info = remember(id, vm.resumeTick) { controller.manager.getAppWidgetInfo(id) }
-                        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(21.dp))) {
-                            if (info == null) {
-                                OutlinedButton(onClick = { vm.open(Page.WidgetPicker, owner, id.toString()) },
-                                    modifier = Modifier.align(Alignment.Center)) {
-                                    Text("Replace unavailable widget")
-                                }
-                            } else {
-                                val width = maxWidth.value.toInt()
-                                val height = maxHeight.value.toInt()
-                                AndroidView(
-                                    factory = { context ->
-                                        controller.host.createView(context, id, info).apply {
-                                            setPadding(0, 0, 0, 0)
-                                            (this as? LauncherWidgetView)?.edit = edit
-                                        }
-                                    },
-                                    update = { view: AppWidgetHostView ->
-                                        @Suppress("DEPRECATION")
-                                        view.updateAppWidgetSize(null, width, height, width, height)
-                                    },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        }
-                    }
-                }
-                if (pages[index].size < columns) Spacer(Modifier.weight(1f))
-            }
-        }
-        if (pages.size > 1) Row(Modifier.align(Alignment.CenterHorizontally)
-            .clickable(onClick = edit).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            repeat(pages.size) { i -> Box(Modifier.size(6.dp).background(if (i == pager.currentPage) accent else ink.copy(.35f), CircleShape)) }
         }
     }
 }

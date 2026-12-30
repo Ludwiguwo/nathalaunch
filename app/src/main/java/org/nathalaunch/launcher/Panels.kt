@@ -22,7 +22,8 @@ private fun Panel.title(dir: Directory) = when (page) {
     Page.Icons -> "App icons"
     Page.IconChoice -> "Change icon"
     Page.Wallpaper -> "Wallpaper"
-    Page.WidgetList -> if (id == CLOCK_WIDGET) "Clock widget" else "Widget stack"
+    Page.Widgets -> "Widgets"
+    Page.WidgetList -> dir.entries[id]?.title ?: widgetAreaName(id)
     Page.WidgetPicker -> if (extra.isEmpty()) "Add a widget" else "Replace widget"
     Page.EditPopup -> "Edit pop-up"
     Page.Members -> "Pop-up contents"
@@ -95,6 +96,7 @@ fun PanelHost(panel: Panel) {
                         Page.IconChoice -> if (item != null) ChooseIcon(item) else Hint("App unavailable")
                         Page.Themes -> ThemeSettings()
                         Page.WidgetPicker -> WidgetPicker(id, panel.extra.toIntOrNull())
+                        Page.WidgetList -> WidgetSettings(id, panel.extra.toIntOrNull())
                         Page.Shade -> NotificationList(id == "digest")
                         Page.License -> LicensePanel(id)
                         else -> Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 48.dp)) {
@@ -116,7 +118,7 @@ fun PanelHost(panel: Panel) {
                                 Page.Agenda -> AgendaPanel()
                                 Page.Backup -> BackupSettings()
                                 Page.Help -> HelpPanel()
-                                Page.WidgetList -> WidgetSettings(id)
+                                Page.Widgets -> WidgetOverview()
                                 else -> Unit
                             }
                         }

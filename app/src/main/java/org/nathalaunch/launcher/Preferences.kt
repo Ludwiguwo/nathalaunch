@@ -96,6 +96,7 @@ data class Behavior(
     val weather: Place? = null,
     val fahrenheit: Boolean = false,
     val twoWidgets: Boolean = true,
+    val avoidRepeats: Boolean = true,
     val kustom: Boolean = false,
     val summarizeSilent: Boolean = false,
     val scheduledSummary: Boolean = false,
@@ -108,6 +109,9 @@ data class Popup(
     val shortcuts: Boolean = true,
     val widgets: List<Int> = emptyList(),
     val widgetHeight: Int = 156,
+    val layout: WidgetLayout = WidgetLayout.Adaptive,
+    val rotateSeconds: Int = 0,
+    val indicators: Boolean = true,
 )
 
 @Serializable
@@ -123,6 +127,7 @@ data class Setup(
     val folders: Set<String> = emptySet(),
     val listFolders: Set<String> = emptySet(),
     val popups: Map<String, Popup> = emptyMap(),
+    val widgetSpecs: Map<Int, WidgetSpec> = emptyMap(),
     val customIcons: Map<String, String> = emptyMap(),
     val reminders: Map<String, Int> = emptyMap(),
     val look: Look = Look(),
@@ -137,6 +142,8 @@ data class Setup(
     /** Android can recycle widget IDs after losing a binding. Only one owner may display the new view. */
     fun placeWidget(owner: String, id: Int, suggestedHeight: Int, replacing: Int? = null): Setup {
         val target = popup(owner)
+        if (id == 0 || id == replacing || (replacing != null && replacing !in target.widgets)) return this
+        if (replacing == null && (id in target.widgets || target.widgets.size >= WIDGET_LIMIT)) return this
         val widgets = if (replacing in target.widgets) target.widgets.map { if (it == replacing) id else it }
             else target.widgets + id
         val updated = target.copy(widgets = widgets.distinct(),
@@ -144,7 +151,9 @@ data class Setup(
         val other = popups.mapValues { (_, popup) ->
             if (id in popup.widgets) popup.copy(widgets = popup.widgets - id) else popup
         }
-        return copy(popups = other + (owner to updated))
+        val spec = WidgetSpec(height = suggestedHeight).normalized()
+        val retained = if (replacing == null) widgetSpecs else widgetSpecs - replacing
+        return copy(popups = other + (owner to updated), widgetSpecs = retained + (id to spec))
     }
 
     /** Move a live Android widget between the stack and clock slot without rebinding it. */
@@ -152,20 +161,23 @@ data class Setup(
         val stack = popup(HOME)
         val clock = popup(CLOCK_WIDGET)
         if (id == null) {
-            if (clock.widgets.isEmpty() || stack.widgets.size >= 4) return this
-            return withPopup(HOME) { it.copy(widgets = clock.widgets + it.widgets,
+            if (clock.widgets.isEmpty() || stack.widgets.size + clock.widgets.size > WIDGET_LIMIT) return this
+            return copy(widgetSpecs = widgetSpecs + clock.widgets.associateWith { widget(CLOCK_WIDGET, it) })
+                .withPopup(HOME) { it.copy(widgets = clock.widgets + it.widgets,
                 widgetHeight = if (it.widgets.isEmpty()) clock.widgetHeight else it.widgetHeight) }
                 .withPopup(CLOCK_WIDGET) { Popup() }
         }
-        if (id !in stack.widgets) return this
+        if (id !in stack.widgets || clock.widgets.size > 1) return this
         val updated = stack.widgets.flatMap { if (it == id) clock.widgets else listOf(it) }
-        return withPopup(HOME) { it.copy(widgets = updated) }
+        val sizes = clock.widgets.associateWith { widget(CLOCK_WIDGET, it) } + (id to widget(HOME, id))
+        return copy(widgetSpecs = widgetSpecs + sizes).withPopup(HOME) { it.copy(widgets = updated) }
             .withPopup(CLOCK_WIDGET) { Popup(widgets = listOf(id), widgetHeight = stack.widgetHeight) }
     }
 
     fun withoutFolder(id: String) = copy(
         favorites = favorites - id, folders = folders - id, listFolders = listFolders - id,
         names = names - id, popups = popups - id, hidden = hidden - id,
+        widgetSpecs = widgetSpecs - popup(id).widgets.toSet(),
         behavior = behavior.copy(
             quickTap = if (behavior.quickTap == id) SEARCH else behavior.quickTap,
             quickSwipe = if (behavior.quickSwipe == id) SETTINGS else behavior.quickSwipe,
@@ -195,7 +207,10 @@ fun nextSummary(now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefau
 }
 
 @Serializable
-data class Archive(val version: Int = 1, val setup: Setup? = null, val theme: Look? = null)
+data class Archive(
+    val version: Int = 1, val setup: Setup? = null, val theme: Look? = null,
+    val widgetTemplates: Map<String, List<WidgetSpec>> = emptyMap(),
+)
 
 object Archives {
     val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -208,9 +223,13 @@ object Archives {
                 look = setup.look.portable(),
                 savedThemes = setup.savedThemes.mapValues { it.value.portable() },
                 popups = setup.popups.mapValues { it.value.copy(widgets = emptyList()) },
+                widgetSpecs = emptyMap(),
                 behavior = setup.behavior.copy(weather = null, excludedCalendars = emptySet()),
             )
-            Archive(setup = safe)
+            val templates = homeWidgetAreas.associateWith { owner ->
+                setup.popup(owner).widgets.filter { it < 0 }.mapNotNull { setup.widgetSpecs[it]?.template() }
+            }.filterValues { it.isNotEmpty() }
+            Archive(setup = safe, widgetTemplates = templates)
         }
         return json.encodeToString(data)
     }
@@ -229,14 +248,17 @@ object Archives {
             p.copy(
                 members = p.members.distinct().filter { it !in s.folders && it != id },
                 widgets = current.popup(id).widgets,
-                widgetHeight = p.widgetHeight.coerceIn(72, 420),
+                widgetHeight = current.popup(id).takeIf { it.widgets.isNotEmpty() }?.widgetHeight
+                    ?: p.widgetHeight.coerceIn(72, 420),
+                rotateSeconds = p.rotateSeconds.takeIf { it in rotationIntervals } ?: 0,
             )
         }.toMutableMap()
         // Keep live widget assignments on this device when the backup has no such entry.
         current.popups.forEach { (id, p) ->
-            if (p.widgets.isNotEmpty() && id !in popups) popups[id] = Popup(widgets = p.widgets)
+            if (p.widgets.isNotEmpty() && id !in popups) popups[id] = p.copy(members = emptyList())
         }
-        return s.copy(
+        var restored = s.copy(
+            widgetSpecs = current.widgetSpecs,
             ready = true, look = s.look.portable().sanitized(), favorites = s.favorites.distinct(),
             savedThemes = s.savedThemes.mapValues { it.value.portable().sanitized() },
             popups = popups, listFolders = s.listFolders.intersect(s.folders),
@@ -256,5 +278,12 @@ object Archives {
             ),
             summaries = current.summaries,
         )
+        for (area in homeWidgetAreas) {
+            if (current.popup(area).widgets.isNotEmpty()) continue
+            for (spec in data.widgetTemplates[area].orEmpty().take(WIDGET_LIMIT)) {
+                restored = restored.addBuiltin(area, spec.template())
+            }
+        }
+        return restored
     }
 }

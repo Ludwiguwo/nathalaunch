@@ -34,7 +34,8 @@ fun SettingsHome() {
     Option(Icons.Outlined.StarOutline, "Favorites", "Reorder apps, shortcuts and folders") { vm.open(Page.Favorites) }
     Option(Icons.Outlined.Palette, "Themes", "Choose from ten looks or save your own") { vm.open(Page.Themes) }
     Option(Icons.Outlined.Tune, "Appearance", "Wallpaper, icons, alphabet and fonts") { vm.open(Page.Look) }
-    Option(Icons.Outlined.Schedule, "Clock and widgets", "Time, date, events, weather and widget stack") { vm.open(Page.Clock) }
+    Option(Icons.Outlined.Widgets, "Widgets", "Add, arrange and style your widgets") { vm.open(Page.Widgets) }
+    Option(Icons.Outlined.Schedule, "Clock and widgets", "Time, date, calendar and weather") { vm.open(Page.Clock) }
     Option(Icons.Outlined.TouchApp, "Gestures", "Swipes, double tap and quick button") { vm.open(Page.Gestures) }
     Caption("Tools")
     Option(Icons.Outlined.Bolt, "Productivity", "Suggestions, playback and break reminders") { vm.open(Page.Features) }
@@ -246,7 +247,7 @@ fun BackupSettings() {
     Caption("Theme files")
     Option(Icons.Outlined.Palette, "Export current theme") { host.files.export(true) }
     Option(Icons.Outlined.FolderOpen, "Load a theme") { host.files.choose("theme") }
-    Hint("Files exclude live widget IDs, imported images and fonts, permissions, location, notification contents and launch history. " +
+    Hint("Files exclude live widget IDs, private widget contents, imported images and fonts, permissions, location, notification contents and launch history. " +
         "Reinstall icon packs and reselect any missing local files on another phone.")
 }
 

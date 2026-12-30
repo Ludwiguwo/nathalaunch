@@ -24,7 +24,7 @@ import java.util.UUID
 
 enum class Page {
     Search, Favorites, Settings, Look, Features, Gestures, SearchOptions, Themes,
-    Clock, Icons, IconChoice, Wallpaper, WidgetList, WidgetPicker, Popup, Actions,
+    Clock, Icons, IconChoice, Wallpaper, Widgets, WidgetList, WidgetPicker, Popup, Actions,
     EditPopup, Members, Name, NewFolder, Hidden, Headphones, Muted, Summaries, Reminders,
     ReminderTime, Notifications, Shade, Agenda, Weather, Button, ChooseAction, Backup, Help,
     Pin, RemoveFolder, Access, Font, PrivateSpace, Calendars, License,
@@ -80,6 +80,7 @@ class LauncherModel(application: Application) : AndroidViewModel(application) {
     init {
         service.registerCallback(callback)
         val restored = setup
+        FocusAlerts.resume(application, restored)
         if (restored.ready) viewModelScope.launch(mediaIO) { application.themeFiles.discardUnused(restored) }
         refresh()
     }
@@ -115,8 +116,10 @@ class LauncherModel(application: Application) : AndroidViewModel(application) {
     fun update(change: (Setup) -> Setup) {
         val next = change(setup)
         if (next == setup) return
+        val previous = setup
         setup = next
         prefs.edit { putString("setup", json.encodeToString(next)) }
+        FocusAlerts.sync(getApplication(), previous, next)
     }
 
     fun saveTheme(name: String) {
@@ -147,6 +150,13 @@ class LauncherModel(application: Application) : AndroidViewModel(application) {
         if (page == Page.Search) query = extra
         val panel = Panel(page, id, extra)
         if (panel != current && panelStack.size < 20) panelStack.add(panel)
+    }
+
+    fun editArea(owner: String, widgetId: Int? = null) {
+        val selected = widgetId?.toString().orEmpty()
+        if (current?.page == Page.WidgetList) {
+            panelStack[panelStack.lastIndex] = Panel(Page.WidgetList, owner, selected)
+        } else open(Page.WidgetList, owner, selected)
     }
 
     fun back() {
