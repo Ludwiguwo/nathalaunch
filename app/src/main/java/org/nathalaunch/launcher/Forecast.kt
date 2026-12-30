@@ -24,7 +24,7 @@ internal fun requestText(address: String): String {
         connection.connectTimeout = 6500
         connection.readTimeout = 8000
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "Nathalaunch/0.1 (Android)")
+        connection.setRequestProperty("User-Agent", "Nathalaunch/${BuildConfig.VERSION_NAME} (Android)")
         connection.instanceFollowRedirects = false
         check(connection.responseCode == 200)
         return connection.inputStream.bufferedReader().use { reader ->

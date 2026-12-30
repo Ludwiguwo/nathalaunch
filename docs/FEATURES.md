@@ -30,7 +30,7 @@ The target is the one-handed workflow described in [Niagara's gesture guide](htt
 
 ## Personalization
 
-- **Themes** - Still water, Afterglow, Evergreen, Midnight and Sandstone combine wallpaper, color, type and icon treatments. Export and load a local theme file. There is no hosted community catalog or dependency on Niagara's servers.
+- **[Themes](THEMES.md)** - Ten original presets combine wallpaper, color, type and icons in a single tap. Preview your favorites, customize a look, save multiple versions, rename them or export an individual theme. The collection follows the [ready-made theme workflow](https://help.niagaralauncher.app/article/188-theming) with its own artwork. There is no hosted community catalog.
 - **Wallpaper** - Choose built-in scenery, a local picture, or Android's current static or live wallpaper. Adjust the contrast overlay. On Android 12+, blur is available for built-in artwork and imported pictures.
 - **Icons** - Original app icons, Android monochrome icons with symbol fallbacks, category symbols, initials, solid dots, app-colored dots or hidden icons. [Icon pack support](https://help.niagaralauncher.app/article/130-icon-assistant) reads compatible appfilter resources, suggests matches and retains per-pack overrides. Choose individual images or built-in symbols. Local category rules and Material icons give different results from Niagara's Anycons artwork and classifier.
 - **Layout** - Change typeface, import a TTF or OTF font, adjust text and icon sizes, row spacing, top margin, text color, accent, favorite labels and status bar. Wide windows use two columns. The interface is currently in English.
@@ -38,6 +38,7 @@ The target is the one-handed workflow described in [Niagara's gesture guide](htt
 
 <p>
   <img src="screenshots/afterglow.png" alt="The peach and violet Afterglow theme with category icons" width="31%">
+  <img src="screenshots/agenda.png" alt="Weather and an upcoming walk in the agenda" width="31%">
   <img src="screenshots/widget.png" alt="A real Android analog clock inside the camera pop-up" width="31%">
 </p>
 

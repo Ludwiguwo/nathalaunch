@@ -1,4 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#0d9488"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ffffff">N</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" role="img" aria-label="Nathalaunch sparrow">
+  <rect width="1254" height="1254" rx="283" fill="#003A3E"/>
+  <g transform="translate(20 0)" fill-rule="evenodd">
+    <path fill="#FFF0CF" d="M94,747 L371,688 L280,822 C165,806 111,796 94,747 Z"/>
+    <path fill="#FF9051" d="M357,699 C434,611 465,562 493,478 C531,365 620,252 779,252 C864,252 936,286 983,348 L995,390 L892,391 C783,399 684,466 652,565 L476,688 Z"/>
+    <path fill="#FFF0CF" d="M347,871 C434,965 538,1011 644,1011 C855,1010 1027,838 1027,627 C1027,582 1020,543 1006,499 C1011,590 967,654 902,657 C857,660 818,628 786,595 L623,632 Z"/>
+    <path fill="#FFF0CF" d="M653,543 C685,432 779,356 875,356 Q930,356 978,390 L983,348 Q1032,346 1071,353 Q1079,354 1072,362 L998,449 L983,408 C897,526 833,557 726,546 Q690,542 653,543 Z"/>
+    <path fill="#003A3E" d="M849,415 A32,32 0,1 1,913 415 A32,32 0,1 1,849 415 Z"/>
+    <path fill="#F89407" d="M155,977 C272,759 457,541 665,541 C720,541 761,564 789,597 C789,685 669,808 466,865 C341,897 232,928 155,977 Z"/>
+  </g>
 </svg>

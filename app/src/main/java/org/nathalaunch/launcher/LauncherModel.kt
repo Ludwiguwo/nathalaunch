@@ -37,6 +37,7 @@ fun Context.message(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHOR
 class LauncherModel(application: Application) : AndroidViewModel(application) {
     private val prefs = application.getSharedPreferences("launcher", Context.MODE_PRIVATE)
     private val service = checkNotNull(application.getSystemService<LauncherApps>())
+    private val mediaIO = Dispatchers.IO.limitedParallelism(1)
     private val json = Archives.json
     var setup by mutableStateOf(runCatching {
         json.decodeFromString<Setup>(prefs.getString("setup", null) ?: "{}")
@@ -78,6 +79,8 @@ class LauncherModel(application: Application) : AndroidViewModel(application) {
 
     init {
         service.registerCallback(callback)
+        val restored = setup
+        if (restored.ready) viewModelScope.launch(mediaIO) { application.themeFiles.discardUnused(restored) }
         refresh()
     }
 
@@ -114,6 +117,26 @@ class LauncherModel(application: Application) : AndroidViewModel(application) {
         if (next == setup) return
         setup = next
         prefs.edit { putString("setup", json.encodeToString(next)) }
+    }
+
+    fun saveTheme(name: String) {
+        val current = look
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val saved = if (current.background == Background.Photo || current.font == FontStyle.Custom) {
+                val snapshot = withContext(mediaIO) { runCatching { app.themeFiles.snapshot(current) } }
+                snapshot.getOrElse {
+                    app.message("Could not save this theme. Check your storage space.")
+                    return@launch
+                }
+            } else current.portable()
+            update { previous ->
+                if (name in previous.savedThemes) previous else previous.copy(
+                    savedThemes = previous.savedThemes + (name to saved),
+                    look = if (previous.look == current) saved else previous.look,
+                )
+            }
+        }
     }
 
     fun appearance(change: (Look) -> Look) = update { it.copy(look = change(it.look).sanitized()) }

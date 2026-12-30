@@ -34,8 +34,10 @@ Use **Android Settings > Apps > Nathalaunch > Permissions** to remove runtime pe
 
 ## Backups and themes
 
-**Backup and restore** writes plain JSON through the Android document picker. A setup backup can identify installed apps, hidden apps, shortcut IDs, assigned actions, folder membership, aliases, and reminder choices. Keep it private. To share the look alone, use **Export current theme**.
+**Backup and restore** writes plain JSON through the Android document picker. A setup backup can identify installed apps, hidden apps, shortcut IDs, assigned actions, folder membership, aliases, saved theme names and settings, and reminder choices. Keep it private. To share the look alone, use **Export current theme**.
 
-Neither format includes location coordinates, launch counts, notification text, contact or event content, calendar IDs, widget bindings, or the bytes of imported images and fonts. A theme can name a third-party icon pack. Reinstall that pack and reselect any local pictures or fonts when moving to another device. Android controls shortcut and widget availability. Existing local widget grants remain local.
+**My themes** keeps a local reference to the imported photo or font you used when saving. Replacing the current photo or font leaves saved versions intact. The launcher removes unreferenced private copies on a subsequent start. Your original files remain in place.
+
+Neither format includes local media references, location coordinates, launch counts, notification text, contact or event content, calendar IDs, widget bindings, or the bytes of imported images and fonts. A theme can name a third-party icon pack. Reinstall that pack and reselect any local pictures or fonts when moving to another device. Android controls shortcut and widget availability. Existing local widget grants remain local.
 
 A file cannot grant permissions or opt you into Kustom, contacts, calendar access or web suggestions. A restore replaces the selected layout and preferences. Save a separate copy first if you need to undo it. Android automatic backup and device-transfer of the launcher's files and preferences are disabled in its manifest and data extraction rules.

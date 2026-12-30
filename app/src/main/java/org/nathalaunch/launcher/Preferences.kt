@@ -14,7 +14,7 @@ const val LOCK = "lock"
 const val NONE = "none"
 
 @Serializable
-enum class Background { Coast, Dusk, Pine, Ink, Paper, System, Photo }
+enum class Background { Coast, Dusk, Pine, Ink, Paper, System, Photo, Sparrow, Orbit, Porcelain, Aurora, Bloom }
 
 @Serializable
 enum class ClockStyle { Light, Bold, Classic, Digital, Stacked, Hidden }
@@ -52,7 +52,11 @@ data class Look(
     val statusBar: Boolean = true,
     val alphabet: LetterSide = LetterSide.Right,
     val quickButton: Boolean = true,
+    val photoId: String = "",
+    val fontId: String = "",
 ) {
+    fun portable() = copy(photoId = "", fontId = "")
+
     fun sanitized() = copy(
         dim = dim.coerceIn(0, 85), blur = blur.coerceIn(0, 40),
         fontSize = fontSize.coerceIn(13, 26), clockSize = clockSize.coerceIn(32, 90),
@@ -122,6 +126,7 @@ data class Setup(
     val customIcons: Map<String, String> = emptyMap(),
     val reminders: Map<String, Int> = emptyMap(),
     val look: Look = Look(),
+    val savedThemes: Map<String, Look> = emptyMap(),
     val behavior: Behavior = Behavior(),
 ) {
     fun popup(id: String) = popups[id] ?: Popup()
@@ -197,9 +202,11 @@ object Archives {
     const val MAX_BYTES = 2 * 1024 * 1024
 
     fun encode(setup: Setup, themeOnly: Boolean): String {
-        val data = if (themeOnly) Archive(theme = setup.look) else {
+        val data = if (themeOnly) Archive(theme = setup.look.portable()) else {
             // Widget IDs are local capabilities. A file must never bind them to a new owner.
             val safe = setup.copy(
+                look = setup.look.portable(),
+                savedThemes = setup.savedThemes.mapValues { it.value.portable() },
                 popups = setup.popups.mapValues { it.value.copy(widgets = emptyList()) },
                 behavior = setup.behavior.copy(weather = null, excludedCalendars = emptySet()),
             )
@@ -212,11 +219,12 @@ object Archives {
         require(text.length <= MAX_BYTES)
         val data = json.decodeFromString<Archive>(text)
         require(data.version == 1 && (data.theme == null) != (data.setup == null))
-        data.theme?.let { return current.copy(look = it.sanitized()) }
+        data.theme?.let { return current.copy(look = it.portable().sanitized()) }
         val s = requireNotNull(data.setup)
         require(s.folders.size <= 500 && s.folders.all { it.startsWith("folder:") })
         require(s.names.values.all { it.isNotBlank() && it.length <= 120 })
         require(s.favorites.size <= 3000 && s.popups.size <= 3000)
+        require(s.savedThemes.keys.all { it.isNotBlank() && it.length <= 60 })
         val popups = s.popups.mapValues { (id, p) ->
             p.copy(
                 members = p.members.distinct().filter { it !in s.folders && it != id },
@@ -229,7 +237,8 @@ object Archives {
             if (p.widgets.isNotEmpty() && id !in popups) popups[id] = Popup(widgets = p.widgets)
         }
         return s.copy(
-            ready = true, look = s.look.sanitized(), favorites = s.favorites.distinct(),
+            ready = true, look = s.look.portable().sanitized(), favorites = s.favorites.distinct(),
+            savedThemes = s.savedThemes.mapValues { it.value.portable().sanitized() },
             popups = popups, listFolders = s.listFolders.intersect(s.folders),
             reminders = s.reminders.filterValues { it in 1..180 },
             // Loading a file never opts someone into data access or network suggestions.

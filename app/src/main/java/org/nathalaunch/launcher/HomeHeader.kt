@@ -26,7 +26,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,14 +73,9 @@ fun HomeHeader() {
     val day = LocalDaily.current
     val time = Instant.ofEpochMilli(day.now).atZone(ZoneId.systemDefault())
     val clock = look.clock
-    val slim = clock == ClockStyle.Light || clock == ClockStyle.Stacked
     val style = LocalTextStyle.current.copy(shadow = shadow,
         platformStyle = PlatformTextStyle(includeFontPadding = false))
-    val clockFace = when (clock) {
-        ClockStyle.Classic -> FontFamily.Serif
-        ClockStyle.Digital -> FontFamily.Monospace
-        else -> face
-    }
+    val clockFace = clock.family(face)
     val edit = { vm.open(Page.Clock) }
     val forecast = day.forecast
     val top = if (LocalWide.current) 8.dp else 0.dp
@@ -102,7 +96,7 @@ fun HomeHeader() {
                 autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(19.sp, size.sp, 1.sp),
                 lineHeight = (if (clock == ClockStyle.Stacked) .93 else 1.15).em,
                 maxLines = if (clock == ClockStyle.Stacked) 2 else 1,
-                fontWeight = if (slim) FontWeight.Light else if (clock == ClockStyle.Bold) FontWeight.Bold else FontWeight.Normal)
+                fontWeight = clock.weight())
         }
         if (look.showDate || forecast != null || look.battery) {
             FlowRow(Modifier.fillMaxWidth().heightIn(min = 34.dp),

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -14,7 +15,11 @@ import androidx.compose.material.icons.automirrored.outlined.Shortcut
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
+import androidx.core.net.toUri
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -27,7 +32,7 @@ fun SettingsHome() {
     }
     Caption("Home screen")
     Option(Icons.Outlined.StarOutline, "Favorites", "Reorder apps, shortcuts and folders") { vm.open(Page.Favorites) }
-    Option(Icons.Outlined.Palette, "Themes", "Choose a look or share your own") { vm.open(Page.Themes) }
+    Option(Icons.Outlined.Palette, "Themes", "Choose from ten looks or save your own") { vm.open(Page.Themes) }
     Option(Icons.Outlined.Tune, "Appearance", "Wallpaper, icons, alphabet and fonts") { vm.open(Page.Look) }
     Option(Icons.Outlined.Schedule, "Clock and widgets", "Time, date, events, weather and widget stack") { vm.open(Page.Clock) }
     Option(Icons.Outlined.TouchApp, "Gestures", "Swipes, double tap and quick button") { vm.open(Page.Gestures) }
@@ -248,7 +253,13 @@ fun BackupSettings() {
 @Composable
 fun HelpPanel() {
     val vm = model
-    Text("Nathalaunch", fontSize = 32.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 16.dp))
+    val host = activity
+    val bird = remember(host) { requireNotNull(host.getDrawable(R.mipmap.ic_launcher)).toBitmap(192, 192) }
+    Row(Modifier.padding(horizontal = 12.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(bird.asImageBitmap(), null, Modifier.size(52.dp))
+        Spacer(Modifier.width(14.dp))
+        Text("Nathalaunch", fontSize = 28.sp, lineHeight = 32.sp)
+    }
     Caption("Move around")
     Hint("Slide a finger up and down either edge to browse. Tap the star or press Back to return to favorites. " +
         "The dot at the bottom of the alphabet takes you to settings.")
@@ -256,6 +267,7 @@ fun HelpPanel() {
     Hint("On a keyboard, type letters to search or press 1 through 9 to open an item by position. " +
         "Tab opens all apps. Esc goes back. Use Ctrl+S for settings and Ctrl+A for the agenda.")
     Caption("Make it yours")
+    Hint("Choose a look in Themes. Use Appearance to customize it, then go to Themes > My themes to save your version.")
     Hint("Long press an app to rename, hide or favorite it. Drag the handles in Edit favorites to reorder the list. " +
         "Swipe right on an app to open its shortcuts, notifications, related apps and widgets. Swipe left to clear notifications.")
     Hint("Long press the clock to move it or add widgets. Long press the quick button to change its two actions.")
@@ -266,6 +278,9 @@ fun HelpPanel() {
     Caption("Open source")
     Hint("Nathalaunch " + BuildConfig.VERSION_NAME + " is an independent project licensed under the GNU GPL version 3 or later. " +
         "It is not affiliated with Niagara Launcher. Icons by Material Design. Weather by Open-Meteo. Location names by GeoNames.")
+    Option(Icons.Outlined.Code, "Source on GitHub", "Ludwiguwo/nathalaunch") {
+        host.startSafe(Intent(Intent.ACTION_VIEW, "https://github.com/Ludwiguwo/nathalaunch".toUri()))
+    }
     notices.forEach { (file, title) ->
         Option(Icons.Outlined.Description, title) { vm.open(Page.License, file) }
     }

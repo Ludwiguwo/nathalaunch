@@ -5,8 +5,6 @@ import android.content.Intent
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -14,7 +12,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ShortText
 import androidx.compose.material.icons.automirrored.outlined.EventNote
@@ -27,84 +24,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val looks = linkedMapOf(
-    "Still water" to Look(),
-    "Afterglow" to Look(background = Background.Dusk, icons = IconStyle.Symbols, font = FontStyle.Rounded),
-    "Evergreen" to Look(background = Background.Pine, clock = ClockStyle.Classic, icons = IconStyle.Themed, font = FontStyle.Serif),
-    "Midnight" to Look(background = Background.Ink, clock = ClockStyle.Digital, icons = IconStyle.Dots,
-        font = FontStyle.Mono, rowHeight = 53),
-    "Sandstone" to Look(background = Background.Paper, lightText = false, clock = ClockStyle.Bold, icons = IconStyle.Letters),
-)
-
-@Composable
-private fun Swatch(title: String, look: Look, checked: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val ink = if (look.lightText) Color.White else Color(0xff31241b)
-    val color = if (look.accent == 0) look.background.tint() else Color(look.accent)
-    Column(modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(.79f).clip(RoundedCornerShape(20.dp))
-            .border(if (checked) 3.dp else 0.dp, if (checked) accent else Color.Transparent, RoundedCornerShape(20.dp))) {
-            val art by produceState<android.graphics.Bitmap?>(null, look.background) {
-                value = withContext(Dispatchers.Default) {
-                    if (look.background == Background.Ink) null else Scenery(look.background, 420, 625).draw()
-                }
-            }
-            Box(Modifier.fillMaxSize().background(look.background.base()))
-            art?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-            Column(Modifier.padding(start = 20.dp, top = 26.dp)) {
-                Text("09:41", fontSize = 25.sp, color = ink, fontWeight = if (look.clock == ClockStyle.Bold) FontWeight.Bold else FontWeight.Light)
-                Spacer(Modifier.height(8.dp))
-                repeat(4) { i ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(23.dp)) {
-                        Box(Modifier.size(if (look.icons == IconStyle.Dots) 5.dp else 12.dp).background(color, CircleShape))
-                        Spacer(Modifier.width(10.dp))
-                        Box(Modifier.width((29 + i * 7).dp).height(3.dp).background(ink.copy(.82f), CircleShape))
-                    }
-                }
-            }
-            if (checked) Icon(Icons.Outlined.Check, "Selected",
-                Modifier.align(Alignment.TopEnd).padding(10.dp).size(28.dp).background(accent, CircleShape).padding(4.dp),
-                tint = MaterialTheme.colorScheme.onPrimary)
-        }
-        Text(title, Modifier.padding(start = 6.dp, top = 9.dp, bottom = 16.dp), fontWeight = FontWeight.Medium)
-    }
-}
-
-@Composable
-fun ThemeSettings() {
-    val vm = model
-    val host = activity
-    Hint("Choose a theme to change the wallpaper, icons, clock and typography together. Favorites stay in place.")
-    looks.entries.chunked(2).forEach { pair ->
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            pair.forEach { (name, look) ->
-                Swatch(name, look, vm.look.background == look.background, Modifier.weight(1f)) {
-                    vm.appearance { look }
-                    vm.home()
-                }
-            }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
-        }
-    }
-    Option(Icons.Outlined.Tune, "Customize current look") { vm.open(Page.Look) }
-    Option(Icons.Outlined.SaveAlt, "Export theme") { host.files.export(true) }
-    Option(Icons.Outlined.FolderOpen, "Load theme file") { host.files.choose("theme") }
-}
-
 @Composable
 fun AppearanceSettings() {
     val vm = model
     val look = vm.look
-    Option(Icons.Outlined.Wallpaper, "Wallpaper", look.background.name) { vm.open(Page.Wallpaper) }
+    Option(Icons.Outlined.Wallpaper, "Wallpaper", look.background.title()) { vm.open(Page.Wallpaper) }
     Option(Icons.Outlined.Apps, "App icons", if (look.pack.isBlank()) look.icons.displayName() else "Installed icon pack") { vm.open(Page.Icons) }
     Option(Icons.Outlined.TextFields, "Font", look.font.name) { vm.open(Page.Font) }
     Option(Icons.Outlined.Schedule, "Clock and widgets") { vm.open(Page.Clock) }
@@ -202,7 +134,7 @@ fun WallpaperSettings() {
     }
     Option(Icons.Outlined.Wallpaper, "Android wallpaper picker") { host.startSafe(Intent(Intent.ACTION_SET_WALLPAPER)) }
     Caption("Built in")
-    looks.forEach { (title, preset) ->
+    builtInThemes.forEach { (title, preset) ->
         Option(Icons.Outlined.Landscape, title, selected = look.background == preset.background) {
             vm.appearance { it.copy(background = preset.background, lightText = preset.lightText) }
         }
@@ -222,7 +154,7 @@ fun FontSettings() {
     Text("12:45   Your favorites", fontFamily = face, fontSize = look.fontSize.sp,
         color = accent, modifier = Modifier.padding(14.dp))
     RangeSetting("App names", look.fontSize, 13..26, " sp") { n -> vm.appearance { it.copy(fontSize = n) } }
-    FontStyle.entries.filter { it != FontStyle.Custom || host.fontFile().exists() }.forEach { style ->
+    FontStyle.entries.filter { it != FontStyle.Custom || host.themeFiles.font(look.fontId).exists() }.forEach { style ->
         Option(Icons.Outlined.TextFields, style.name, selected = look.font == style) { vm.appearance { it.copy(font = style) } }
     }
     Option(Icons.Outlined.Add, "Import a font", "Choose a TTF or OTF file.") { host.files.choose("font") }

@@ -93,6 +93,7 @@ fun PanelHost(panel: Panel) {
                         Page.Hidden, Page.Headphones, Page.Muted, Page.Summaries, Page.Reminders,
                         Page.Members, Page.ChooseAction -> ItemPicker(panel)
                         Page.IconChoice -> if (item != null) ChooseIcon(item) else Hint("App unavailable")
+                        Page.Themes -> ThemeSettings()
                         Page.WidgetPicker -> WidgetPicker(id, panel.extra.toIntOrNull())
                         Page.Shade -> NotificationList(id == "digest")
                         Page.License -> LicensePanel(id)
@@ -102,7 +103,6 @@ fun PanelHost(panel: Panel) {
                                 Page.PrivateSpace -> PrivateSpace()
                                 Page.Calendars -> CalendarSettings()
                                 Page.Look -> AppearanceSettings()
-                                Page.Themes -> ThemeSettings()
                                 Page.Gestures -> GestureSettings()
                                 Page.Clock -> ClockSettings()
                                 Page.Button -> ButtonSettings()

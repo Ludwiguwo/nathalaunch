@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
 import androidx.core.view.WindowCompat
@@ -48,9 +49,6 @@ val accent: Color @Composable get() = LocalAccent.current
 val face: FontFamily @Composable get() = LocalFace.current
 val shadow: Shadow? @Composable get() = LocalShadow.current
 
-fun Context.wallpaperFile() = File(filesDir, "wallpaper")
-fun Context.fontFile() = File(filesDir, "custom-font")
-
 internal fun Context.readPicture(source: File, maxSide: Int): Bitmap {
     return ImageDecoder.decodeBitmap(ImageDecoder.createSource(source)) { decoder, info, _ ->
         val size = info.size
@@ -65,14 +63,24 @@ fun Background.tint() = when (this) {
     Background.Pine -> Color(0xffc7e9ae)
     Background.Ink -> Color(0xffe0d1ff)
     Background.Paper -> Color(0xff724929)
+    Background.Sparrow -> Color(0xffffc37d)
+    Background.Orbit -> Color(0xffddbeff)
+    Background.Porcelain -> Color(0xff164571)
+    Background.Aurora -> Color(0xff85f5d2)
+    Background.Bloom -> Color(0xff82374f)
     else -> Color(0xff9eead9)
 }
 
 fun Background.base() = when (this) {
     Background.Dusk -> Color(0xff342443)
     Background.Pine -> Color(0xff193535)
-    Background.Ink -> Color(0xff050506)
+    Background.Ink -> Color.Black
     Background.Paper -> Color(0xffeadac4)
+    Background.Sparrow -> Color(0xff003a3e)
+    Background.Orbit -> Color(0xff1a143a)
+    Background.Porcelain -> Color(0xffdae9f4)
+    Background.Aurora -> Color(0xff0a1934)
+    Background.Bloom -> Color(0xffffe8dd)
     else -> Color(0xff0a2d3b)
 }
 
@@ -81,25 +89,51 @@ private fun systemTint(context: Context): Color? = runCatching {
     colors?.primaryColor?.toArgb()?.let { Color(it) }
 }.getOrNull()
 
+internal fun Context.family(look: Look) = when (look.font) {
+    FontStyle.Rounded -> FontFamily(Typeface.create("sans-serif-rounded", Typeface.NORMAL))
+    FontStyle.Serif -> FontFamily.Serif
+    FontStyle.Mono -> FontFamily.Monospace
+    FontStyle.Condensed -> FontFamily(Typeface.create("sans-serif-condensed", Typeface.NORMAL))
+    FontStyle.Custom -> runCatching { FontFamily(Typeface.createFromFile(themeFiles.font(look.fontId))) }
+        .getOrDefault(FontFamily.SansSerif)
+    else -> FontFamily.SansSerif
+}
+
+internal fun ClockStyle.family(default: FontFamily) = when (this) {
+    ClockStyle.Classic -> FontFamily.Serif
+    ClockStyle.Digital -> FontFamily.Monospace
+    else -> default
+}
+
+internal fun ClockStyle.weight() = when (this) {
+    ClockStyle.Light, ClockStyle.Stacked -> FontWeight.Light
+    ClockStyle.Bold -> FontWeight.Bold
+    else -> FontWeight.Normal
+}
+
+internal fun Look.foreground() = if (lightText) Color(0xfff8fbff) else Color(0xff17191e)
+
+internal fun Look.tint(context: Context): Color {
+    val raw = when {
+        accent != 0 -> Color(accent)
+        background == Background.System -> systemTint(context) ?: background.tint()
+        else -> background.tint()
+    }
+    return when {
+        lightText && raw.luminance() < .46f -> lerp(raw, Color.White, .55f)
+        !lightText && raw.luminance() > .33f -> lerp(raw, Color.Black, .55f)
+        else -> raw
+    }.copy(alpha = 1f)
+}
+
 @Composable
 fun LauncherDesign(vm: LauncherModel, content: @Composable () -> Unit) {
     val context = LocalContext.current
     val host = activity
     val look = vm.look
     val dark = look.lightText
-    val foreground = if (dark) Color(0xfff8fbff) else Color(0xff17191e)
-    val raw = remember(look.background, look.accent, vm.resumeTick) {
-        when {
-            look.accent != 0 -> Color(look.accent)
-            look.background == Background.System -> systemTint(context) ?: look.background.tint()
-            else -> look.background.tint()
-        }
-    }
-    val tint = when {
-        dark && raw.luminance() < .46f -> lerp(raw, Color.White, .55f)
-        !dark && raw.luminance() > .33f -> lerp(raw, Color.Black, .55f)
-        else -> raw
-    }.copy(alpha = 1f)
+    val foreground = look.foreground()
+    val tint = remember(look.background, look.lightText, look.accent, vm.resumeTick) { look.tint(context) }
     val scheme = if (dark) darkColorScheme(
         primary = tint, onPrimary = Color(0xff102528), secondary = tint,
         surface = lerp(Color(0xff101216), tint, .045f), onSurface = foreground,
@@ -112,17 +146,7 @@ fun LauncherDesign(vm: LauncherModel, content: @Composable () -> Unit) {
         surfaceVariant = lerp(Color.White, tint, .11f),
         primaryContainer = lerp(Color.White, tint, .2f), onPrimaryContainer = tint,
     )
-    val family = remember(look.font, vm.artVersion) {
-        when (look.font) {
-            FontStyle.Rounded -> FontFamily(Typeface.create("sans-serif-rounded", Typeface.NORMAL))
-            FontStyle.Serif -> FontFamily.Serif
-            FontStyle.Mono -> FontFamily.Monospace
-            FontStyle.Condensed -> FontFamily(Typeface.create("sans-serif-condensed", Typeface.NORMAL))
-            FontStyle.Custom -> runCatching { FontFamily(Typeface.createFromFile(context.fontFile())) }
-                .getOrDefault(FontFamily.SansSerif)
-            else -> FontFamily.SansSerif
-        }
-    }
+    val family = remember(look.font, look.fontId, vm.artVersion) { context.family(look) }
     val dir = remember(vm.catalog, vm.setup.names, vm.setup.hidden, vm.setup.folders, vm.setup.listFolders,
         vm.setup.favorites, vm.usage, vm.behavior.usageOrder) { Directory(vm.catalog, vm.setup, vm.usage) }
     val showBar = look.statusBar || !vm.setup.ready
@@ -141,15 +165,16 @@ fun LauncherDesign(vm: LauncherModel, content: @Composable () -> Unit) {
             LocalShadow provides if (dark) Shadow(Color(0x70000000), blurRadius = 6f) else null,
         ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                Backdrop(look, vm.artVersion)
-                CompositionLocalProvider(LocalWide provides (maxWidth >= 620.dp)) { content() }
+                val wide = maxWidth >= 620.dp
+                Backdrop(look, vm.artVersion, wide)
+                CompositionLocalProvider(LocalWide provides wide) { content() }
             }
         }
     }
 }
 
 @Composable
-fun Backdrop(look: Look, version: Int) {
+fun Backdrop(look: Look, version: Int, wide: Boolean = false) {
     val context = LocalContext.current
     val background = look.background
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -157,14 +182,12 @@ fun Backdrop(look: Look, version: Int) {
         val height = constraints.maxHeight
         if (background != Background.System) {
             val scale = minOf(1f, 2304f / maxOf(height, width).coerceAtLeast(1))
-            val art by produceState<Bitmap?>(null, background, width, height, version) {
-                if (width <= 0 || height <= 0) return@produceState
+            val photoVersion = if (background == Background.Photo) version else 0
+            val art by produceState<Bitmap?>(null, background, width, height, wide, photoVersion, look.photoId) {
+                value = null
                 value = withContext(Dispatchers.Default) {
-                    when (background) {
-                        Background.Photo -> runCatching { context.readPicture(context.wallpaperFile(), 3000) }.getOrNull()
-                        Background.Ink -> null
-                        else -> Scenery(background, (width * scale).toInt(), (height * scale).toInt()).draw()
-                    }
+                    context.renderBackground(background, (width * scale).toInt(), (height * scale).toInt(),
+                        wide, look.photoId)
                 }
             }
             Box(Modifier.fillMaxSize().background(background.base()))

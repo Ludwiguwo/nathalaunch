@@ -93,9 +93,9 @@ class FileActions(private val activity: MainActivity) {
                         Archives.restore(text, current)
                     } else {
                         val output = when (op) {
-                            "font" -> activity.fontFile()
+                            "font" -> activity.themeFiles.font()
                             "icon" -> activity.iconFile(key)
-                            else -> activity.wallpaperFile()
+                            else -> activity.themeFiles.photo()
                         }
                         val temp = File.createTempFile("pending-", ".file", activity.filesDir)
                         try {
@@ -120,12 +120,12 @@ class FileActions(private val activity: MainActivity) {
                     vm.home()
                     activity.message("Restored")
                 }
-                "font" -> vm.appearance { it.copy(font = FontStyle.Custom) }
+                "font" -> vm.appearance { it.copy(font = FontStyle.Custom, fontId = "") }
                 "icon" -> {
                     vm.update { it.copy(customIcons = it.customIcons + (key to "photo")) }
                     if (vm.current?.page == Page.IconChoice && vm.current?.id == id) vm.back()
                 }
-                else -> vm.appearance { it.copy(background = Background.Photo) }
+                else -> vm.appearance { it.copy(background = Background.Photo, photoId = "") }
             }
             IconLoader.invalidate()
             vm.artVersion++

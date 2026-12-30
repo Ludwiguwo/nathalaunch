@@ -1,0 +1,4 @@
+<!-- Fit the notification mark into the same safe circle as the color foreground. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/mark"
+    android:inset="17.85%" />

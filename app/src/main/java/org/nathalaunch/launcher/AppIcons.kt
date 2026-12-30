@@ -207,10 +207,9 @@ fun IconStyle.displayName() = if (this == IconStyle.Colors) "App-colored dots" e
 fun iconKey(id: String, pack: String) = "$pack|$id"
 
 @Composable
-fun AppIcon(item: Entry, size: Dp, forceVisible: Boolean = false) {
+fun AppIcon(item: Entry, size: Dp, forceVisible: Boolean = false, look: Look = model.look) {
     val context = LocalContext.current
     val vm = model
-    val look = vm.look
     val mode = if (forceVisible && look.icons == IconStyle.Hidden) IconStyle.Original else look.icons
     if (mode == IconStyle.Hidden) return
     val custom = vm.setup.customIcons[iconKey(item.id, look.pack)]
@@ -227,7 +226,7 @@ fun AppIcon(item: Entry, size: Dp, forceVisible: Boolean = false) {
         }
     }
     val color = accent
-    val dark = vm.look.lightText
+    val dark = look.lightText
     val baseColor = if (dark) Color(0xff102229) else Color(0xfffdf5ec)
     val symbol = glyph ?: if (style != IconStyle.Letters) symbol(item) else null
     val image = bitmap

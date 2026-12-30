@@ -1,27 +1,35 @@
-<img src="assets/icon.svg" width="64" height="64" alt="">
+<img src="assets/icon.svg" width="88" height="88" alt="Nathalaunch sparrow">
 
 # Nathalaunch
+
+**[Download the Android APK](https://github.com/Ludwiguwo/nathalaunch/releases/download/v0.2.0-preview/Nathalaunch-0.2.0-preview.apk)** &nbsp; [Release notes and checksums](https://github.com/Ludwiguwo/nathalaunch/releases/tag/v0.2.0-preview) &nbsp; [All ten themes](docs/THEMES.md)
 
 A free, open-source Android Home app for one-handed use. Put favorites within thumb reach, slide along either edge to find an app, and swipe a row to see its shortcuts, notifications, and widgets.
 
 Built in Kotlin and Jetpack Compose for Android 9 and newer. No account, ads, analytics, purchase screens, or Google Play services are required. The core launcher works offline.
 
 <p>
-  <img src="docs/screenshots/home.png" alt="Favorites under a clock and next event on a mountain wallpaper" width="30%">
+  <img src="docs/screenshots/sparrow.png" alt="Favorites and the next event beside a sparrow perched on a branch" width="30%">
   <img src="docs/screenshots/alphabet.png" alt="Sliding along the alphabet to reach Gallery" width="30%">
-  <img src="docs/screenshots/agenda.png" alt="Weather and an upcoming walk in the agenda" width="30%">
+  <img src="docs/screenshots/themes.png" alt="Gallery with previews of Still water, Sparrow, Afterglow and Sandstone" width="30%">
 </p>
 
 Nathalaunch is an independent implementation inspired by Niagara Launcher. See the [feature comparison and limits](docs/FEATURES.md) for what works, where the behavior differs, and what depends on Android or other apps.
 
 ## Try it
 
-1. Install the preview APK on an Android 9+ phone or tablet. Open **Nathalaunch** from the app list.
+1. Install the [0.2.0 preview APK](https://github.com/Ludwiguwo/nathalaunch/releases/download/v0.2.0-preview/Nathalaunch-0.2.0-preview.apk) on an Android 9+ phone or tablet. Open **Nathalaunch** from the app list.
 2. Select your favorites in the order you want them. Drag their handles to reorder, then tap **Done**. You can also skip this step.
 3. Choose **Try it first** to explore. Choose **Choose Home** to use it as your default launcher. Android controls the final selection.
 4. To change back, go to **Android Settings > Apps > Default apps > Home app** and select your previous launcher. Some devices put this under **Choose default apps**.
 
 The preview uses a local development signing key and the application ID `org.nathalaunch.launcher.preview`. It can coexist with the production package. To update a preview in place, use the same signing key. A build from another machine can have a different key. Export your layout before replacing a build or removing the app.
+
+## Themes
+
+Swipe up on the round button, open **Themes**, and tap a preview. Each of the [ten built-in themes](docs/THEMES.md) combines a wallpaper, clock style, font, accent color and icons. Your favorites and widgets stay in place. All ten work offline.
+
+To make your own, adjust **Appearance**, then open **Themes > My themes > Save current theme**. The gallery previews your favorites using the same artwork and icon renderer as Home.
 
 ## Everyday controls
 
@@ -70,6 +78,6 @@ The launcher starts without requesting runtime permissions. Features that read p
 
 ## License
 
-Nathalaunch is free software under the [GNU General Public License, version 3 or any later version](LICENSE). You can inspect, modify, and redistribute it under those terms. The [third-party notices](licenses/NOTICES.txt) and [Apache License 2.0](licenses/Apache-2.0.txt) are also available offline in **Help and privacy**.
+Nathalaunch is free software under the [GNU General Public License, version 3 or any later version](LICENSE). You can inspect, modify, and redistribute it under those terms. The [third-party notices](licenses/NOTICES.txt) and [Apache License 2.0](licenses/Apache-2.0.txt) are also available offline in **Help and privacy**. See the [sparrow design notes](assets/README.md) for the original study and Android vector artwork.
 
 Created in [T3 Code](https://t3.codes).

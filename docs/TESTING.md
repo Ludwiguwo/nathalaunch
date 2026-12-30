@@ -16,7 +16,7 @@ adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 adb shell am instrument -w org.nathalaunch.launcher.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Check the instrumentation summary for `OK (10 tests)`. The process exit code alone is insufficient. Debug and release share a package name. Avoid installing the debug APK on a device with a production setup.
+Check the instrumentation summary for `OK (15 tests)`. The process exit code alone is insufficient. Debug and release share a package name. Avoid installing the debug APK on a device with a production setup.
 
 Verify the optimized preview before installing it.
 
@@ -29,17 +29,19 @@ adb shell am start -n org.nathalaunch.launcher.preview/org.nathalaunch.launcher.
 adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME
 ```
 
-## Preview 0.1.0 results
+## Preview 0.2.0 results
 
-- The local suite passed all 13 tests, including calculations, locale grouping, ranking, audio suggestions, wave geometry, reminder timing, icon color extraction, widget ownership, and backup boundaries.
-- All 10 Compose interaction tests passed on each AOSP emulator running Android 9 (API 28), Android 15 (API 35), and Android 16 (API 36). They exercise onboarding, persistence, both edges, app actions, calculator search, hidden apps, keyboard controls, quick actions, repeated Home, private-profile exclusion, folders and recreation.
+- The local suite passed all 17 tests, covering calculations, locale grouping, ranking, audio suggestions, wave geometry, reminders, icon colors, widget ownership, theme files and backup boundaries.
+- All 15 device tests passed on each AOSP emulator running Android 9 (API 28), Android 15 (API 35), and Android 16 (API 36). They exercise onboarding, persistence, both edges, app actions, calculator search, hidden apps, keyboard controls, quick actions, repeated Home, private-profile exclusion, folders and recreation.
+- The tests apply all ten themes from the gallery and exercise saving, renaming, reapplying and deleting a custom theme. They verify that private media survives replacement of the current imports. The artwork tests check the adaptive icon safe circle and sample text contrast on each background in portrait and landscape.
 - Lint reported zero errors and five newer-version suggestions. The debug, optimized preview, and unsigned release variants built successfully.
-- The preview APK passed v2 signature verification and 16 KiB alignment validation. It installed and opened on all three emulators. Fresh installs covered the Android 9 trial path and Android 15 system Home picker. The Android 16 emulator also exercised an in-place preview update, two columns, default Home resolution and calculator search.
+- The preview APK was built from a fresh extraction of the source ZIP. It passed v2 signature verification and 16 KiB alignment validation. An update from the 0.1.0 preview kept the previous favorites on all three emulators.
 
 ## Manual checks
 
 | Scenario | How to check it | Evidence from development |
 | --- | --- | --- |
+| Theme gallery | Open Themes, apply every built-in preset and compare it with its preview. | Captured all ten Home screens using the same favorites. See the [gallery](THEMES.md). |
 | App launches and shortcuts | Choose Home, launch a favorite, return, then open a static shortcut and accept a pin request from another app. | Regular launches, a test note shortcut, and a pinned sketch shortcut opened. Returning Home did not trigger a spurious search. |
 | Notifications and media | Use a compatible test app with a reply action, then a media session. Swipe right, reply, and toggle playback. | The test receiver got the inline reply. Play and pause callbacks fired in a silent session. |
 | Gestures | With the optional service enabled on an emulator, swipe down and double-tap the index. | Android opened its system shade, then the emulator went to sleep on double-tap. |

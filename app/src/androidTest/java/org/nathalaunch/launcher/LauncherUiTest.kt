@@ -183,6 +183,62 @@ class LauncherUiTest {
         assertTrue(dir.sections.values.flatten().none { it.id == secret.id })
     }
 
+    @Test fun allBuiltInThemesApplyFromTheGalleryWithoutChangingFavorites() {
+        ui.runOnIdle {
+            ui.activity.vm.appearance { it.copy(alphabet = LetterSide.Left, format = "24 hour") }
+        }
+        builtInThemes.entries.forEachIndexed { index, (name, preset) ->
+            ui.runOnIdle { ui.activity.vm.open(Page.Themes) }
+            ui.onNodeWithContentDescription("Theme gallery").performScrollToIndex(index)
+            ui.onNodeWithContentDescription(name).performClick()
+            ui.runOnIdle {
+                val vm = ui.activity.vm
+                assertNull(vm.current)
+                assertEquals(name, preset.copy(alphabet = LetterSide.Left, format = "24 hour"), vm.look)
+                assertEquals(listOf(app.id), vm.setup.favorites)
+            }
+        }
+        ui.activityRule.scenario.recreate()
+        ui.waitUntil(10_000) { ui.activity.vm.loaded }
+        ui.runOnIdle { assertEquals(builtInThemes.values.last().background, ui.activity.vm.look.background) }
+    }
+
+    @Test fun customThemeCanBeSavedRenamedRestoredAndRemoved() {
+        val custom = Look(background = Background.Sparrow, icons = IconStyle.Letters, fontSize = 23)
+        ui.runOnIdle {
+            ui.activity.vm.appearance { custom }
+            ui.activity.vm.open(Page.Themes)
+        }
+        ui.onNodeWithText("My themes").performClick()
+        ui.onNodeWithText("Save current theme").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("Birdsong")
+        ui.onNodeWithText("Save").performClick()
+        ui.onNodeWithContentDescription("Theme gallery").performScrollToIndex(1)
+        ui.onNodeWithContentDescription("Manage Birdsong").performScrollTo().performClick()
+        ui.onNodeWithText("Rename").performClick()
+        ui.onNode(hasSetTextAction()).performTextReplacement("Garden")
+        ui.onNodeWithText("Save").performClick()
+        ui.runOnIdle {
+            assertEquals(mapOf("Garden" to custom), ui.activity.vm.setup.savedThemes)
+            ui.activity.vm.appearance { Look() }
+        }
+        ui.onNodeWithContentDescription("Garden").performClick()
+        ui.runOnIdle {
+            assertEquals(custom, ui.activity.vm.look)
+            ui.activity.vm.open(Page.Themes)
+        }
+        ui.onNodeWithText("My themes").performClick()
+        ui.onNodeWithContentDescription("Theme gallery").performScrollToIndex(1)
+        ui.onNodeWithContentDescription("Manage Garden").performScrollTo().performClick()
+        ui.onNodeWithText("Delete").performClick()
+        ui.onNodeWithText("Delete").performClick()
+        ui.runOnIdle {
+            val vm = ui.activity.vm
+            assertTrue(vm.setup.savedThemes.isEmpty())
+            assertEquals(custom, vm.look)
+        }
+    }
+
     @Test fun folderOpensMembersAndReorderingSurvivesRecreation() {
         lateinit var folder: String
         ui.runOnIdle {
