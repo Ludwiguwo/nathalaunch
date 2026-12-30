@@ -204,6 +204,7 @@ private fun Modifier.launchGestures(vm: LauncherModel, host: MainActivity, dir: 
                 val delta = change.position - down.position
                 if (abs(delta.x) > 30.dp.toPx() && abs(delta.x) > abs(delta.y)) moved = true
                 if (!change.pressed) {
+                    if (host.widgets.lastTouch == down.uptimeMillis) break
                     if (moved || abs(delta.y) < abs(delta.x) * 1.5f || change.uptimeMillis - down.uptimeMillis > 1050) break
                     val up = delta.y < 0
                     val room = if (up) canUp else canDown
@@ -227,13 +228,20 @@ private fun FavoriteColumn(state: LazyListState, modifier: Modifier, padding: Pa
     val entries = dir.homeEntries(vm.setup, vm.usage, daily.headphones)
     val rows = entries.chunked(if (wide) 2 else 1)
     val digest = LocalDigest.current
+    val cards = vm.setup.headerCards(wide, activity.widgets::selected)
     LazyColumn(modifier, state = state, contentPadding = padding) {
-        item("header") { HomeHeader() }
+        if (vm.setup.popup(ABOVE_WIDGETS).widgets.isNotEmpty()) item(ABOVE_WIDGETS) { WidgetStack(ABOVE_WIDGETS) }
+        item("header") { HomeHeader(cards) }
+        if (vm.setup.popup(HOME).widgets.isNotEmpty()) item(HOME) { WidgetStack(HOME) }
+        if (Builtin.Music !in cards) daily.player?.let { player ->
+            item("media") { MediaCard(player) }
+        }
         items(rows.size, key = { rows[it].first().id }) { i -> AppLine(rows[i], wide, favorite = true) }
         if (rows.isEmpty()) item {
             HomeLink(Icons.Outlined.Add, "Choose favorites") { vm.open(Page.Favorites) }
             HomeLink(Icons.Outlined.Apps, "All apps") { vm.showAllApps() }
         }
+        if (vm.setup.popup(BELOW_WIDGETS).widgets.isNotEmpty()) item(BELOW_WIDGETS) { WidgetStack(BELOW_WIDGETS) }
         if (digest.isNotEmpty() && (!vm.behavior.scheduledSummary || daily.now >= vm.behavior.summaryDue)) item {
             HomeLink(Icons.Outlined.NotificationsNone, "Notification summary (" + digest.size + ")") {
                 vm.open(Page.Shade, "digest")

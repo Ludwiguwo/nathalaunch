@@ -125,7 +125,7 @@ fun EditPopupPanel(item: Entry) {
     val p = vm.setup.popup(item.id)
     AppHeading(item, true)
     Option(Icons.Outlined.Apps, "Apps and shortcuts", p.members.size.toString() + " selected") { vm.open(Page.Members, item.id) }
-    Option(Icons.Outlined.Widgets, "Widget stack", p.widgets.size.toString() + " of 4 widgets") { vm.open(Page.WidgetList, item.id) }
+    Option(Icons.Outlined.Widgets, "Widgets", p.widgets.size.toString() + " of " + WIDGET_LIMIT + " widgets") { vm.open(Page.WidgetList, item.id) }
     if (!item.folder) Option(Icons.AutoMirrored.Outlined.Shortcut, "Show app shortcuts", checked = p.shortcuts) {
         vm.editPopup(item.id) { it.copy(shortcuts = !it.shortcuts) }
     }

@@ -56,6 +56,7 @@ data class Daily(
     val headphones: Boolean = false,
     val player: Player? = null,
     val refreshWeather: () -> Unit = {},
+    val calendarVersion: Int = 0,
 )
 
 val LocalDaily = compositionLocalOf { Daily() }
@@ -210,5 +211,5 @@ fun DailyProvider(content: @Composable () -> Unit) {
     SideEffect { host.headphonesConnected = connected }
     val player = currentPlayer(vm.behavior.media)
     CompositionLocalProvider(LocalDaily provides Daily(now, battery, appointments, forecast,
-        checking, connected, player, refreshWeather = { manual++ }), content = content)
+        checking, connected, player, refreshWeather = { manual++ }, calendarVersion = eventVersion), content = content)
 }

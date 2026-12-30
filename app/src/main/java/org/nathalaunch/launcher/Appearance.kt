@@ -33,6 +33,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
+fun AccentChoices(value: Int, choose: (Int) -> Unit) {
+    val palette = linkedMapOf("Automatic" to Color.Transparent, "Mint" to Color(0xff8fe9ce),
+        "Blue" to Color(0xff84c6ff), "Coral" to Color(0xffffa487), "Gold" to Color(0xffffd675),
+        "Lilac" to Color(0xffc2aaff), "Rose" to Color(0xffff9bbd), "Neutral" to Color(0xffececec))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        palette.forEach { (name, color) ->
+            Box(Modifier.size(42.dp).clip(CircleShape).background(if (name == "Automatic") MaterialTheme.colorScheme.surfaceVariant else color)
+                .clickable { choose(if (name == "Automatic") 0 else color.toArgb()) }
+                .semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
+                if (name == "Automatic") Icon(Icons.Outlined.AutoAwesome, null, tint = accent)
+                else if (value == color.toArgb()) Icon(Icons.Outlined.Check, null, tint = Color.Black)
+            }
+        }
+    }
+}
+
+@Composable
 fun AppearanceSettings() {
     val vm = model
     val look = vm.look
@@ -44,20 +62,7 @@ fun AppearanceSettings() {
     Option(Icons.Outlined.Brightness6, "Light text", "Turn off for darker text on light backgrounds.", look.lightText) {
         vm.appearance { it.copy(lightText = !it.lightText) }
     }
-    val palette = linkedMapOf("Automatic" to Color.Transparent, "Mint" to Color(0xff8fe9ce),
-        "Blue" to Color(0xff84c6ff), "Coral" to Color(0xffffa487), "Gold" to Color(0xffffd675),
-        "Lilac" to Color(0xffc2aaff), "Rose" to Color(0xffff9bbd), "Neutral" to Color(0xffececec))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        palette.forEach { (name, color) ->
-            Box(Modifier.size(42.dp).clip(CircleShape).background(if (name == "Automatic") MaterialTheme.colorScheme.surfaceVariant else color)
-                .clickable { vm.appearance { it.copy(accent = if (name == "Automatic") 0 else color.toArgb()) } }
-                .semantics { contentDescription = name }, contentAlignment = Alignment.Center) {
-                if (name == "Automatic") Icon(Icons.Outlined.AutoAwesome, null, tint = accent)
-                else if (look.accent == color.toArgb()) Icon(Icons.Outlined.Check, null, tint = Color.Black)
-            }
-        }
-    }
+    AccentChoices(look.accent) { value -> vm.appearance { it.copy(accent = value) } }
     Caption("Layout")
     RangeSetting("Row spacing", look.rowHeight, 48..86, " dp") { n -> vm.appearance { it.copy(rowHeight = n) } }
     RangeSetting("Top space", look.topSpace, 0..70, "%") { n -> vm.appearance { it.copy(topSpace = n) } }
@@ -84,10 +89,8 @@ fun ClockSettings() {
     val look = vm.look
     val b = vm.behavior
     val enabled = b.events && host.can(Manifest.permission.READ_CALENDAR)
-    Option(Icons.Outlined.Widgets, "Widget stack", vm.setup.popup(HOME).widgets.size.toString() + " of 4 widgets") {
-        vm.open(Page.WidgetList, HOME)
-    }
-    Option(Icons.Outlined.Add, "Add a widget") { vm.open(Page.WidgetPicker, HOME) }
+    Option(Icons.Outlined.Widgets, "Manage widgets", "Placements, stacks, size and style") { vm.open(Page.Widgets) }
+    if (vm.setup.canPlace(HOME, null)) Option(Icons.Outlined.Add, "Add a widget") { vm.open(Page.WidgetPicker, HOME) }
     RangeSetting("Move clock and favorites", look.topSpace, 0..70, "%") { n -> vm.appearance { it.copy(topSpace = n) } }
     Caption("Clock")
     if (vm.setup.popup(CLOCK_WIDGET).widgets.isEmpty()) {

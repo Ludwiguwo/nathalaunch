@@ -14,9 +14,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -147,87 +145,6 @@ fun ReminderTimePanel(item: Entry) {
         Option(Icons.Outlined.Timer, if (n == 0) "Off" else "$n minutes", selected = (minutes ?: 0) == n) {
             vm.update { it.copy(reminders = if (n == 0) it.reminders - item.id else it.reminders + (item.id to n)) }
             vm.back()
-        }
-    }
-}
-
-@Composable
-fun WidgetSettings(owner: String) {
-    val vm = model
-    val host = activity
-    val current = vm.setup.popup(owner)
-    val ids = current.widgets
-    val two = vm.behavior.twoWidgets
-    var removing by remember { mutableStateOf<Int?>(null) }
-    if (ids.isNotEmpty()) {
-        WidgetStack(owner)
-        RangeSetting("Widget height", current.widgetHeight, 72..420, " dp") { n ->
-            vm.editPopup(owner) { it.copy(widgetHeight = n) }
-        }
-        if (owner == HOME) Option(Icons.Outlined.ViewWeek, "Two columns on wide screens", checked = two) {
-            vm.options { it.copy(twoWidgets = !it.twoWidgets) }
-        }
-        if (owner == HOME) Hint("Tap a clock icon to use that widget in place of the launcher clock.")
-        if (ids.size > 1) Caption("Drag to reorder")
-        ids.forEach { id ->
-            key(id) {
-                val name = host.widgets.manager.getAppWidgetInfo(id)?.loadLabel(host.packageManager) ?: "Unavailable widget"
-                Row(Modifier.fillMaxWidth().height(58.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { removing = id }) { Icon(Icons.Outlined.RemoveCircleOutline, "Remove widget") }
-                    Text(name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp)
-                    if (owner == HOME) IconButton(onClick = { vm.update { it.useAsClock(id) } }) {
-                        Icon(Icons.Outlined.Schedule, "Replace clock with " + name)
-                    }
-                    if (ids.size > 1) DragHandle(id, ids) { order -> vm.editPopup(owner) { it.copy(widgets = order) } }
-                }
-            }
-        }
-    }
-    if (owner == CLOCK_WIDGET && ids.isNotEmpty()) {
-        if (vm.setup.popup(HOME).widgets.size < 4) {
-            Option(Icons.Outlined.Restore, "Move back to widget stack", "Restore the built-in clock.") {
-                vm.update { it.useAsClock(null) }
-                vm.back()
-            }
-        } else Hint("Make room in the Home stack to move this widget back.")
-    } else {
-        if (ids.size < 4) Option(Icons.Outlined.Add, "Add a widget") { vm.open(Page.WidgetPicker, owner) }
-        if (owner != CLOCK_WIDGET) Hint("Swipe sideways to switch between up to four widgets in this stack.")
-    }
-    removing?.let { id ->
-        Confirm("Remove widget?", "Its current configuration will be lost.", "Remove", { removing = null }) {
-            host.widgets.remove(owner, id)
-            removing = null
-        }
-    }
-}
-
-@Composable
-fun WidgetPicker(owner: String, replacing: Int?) {
-    val host = activity
-    val vm = model
-    val choices by produceState<List<android.appwidget.AppWidgetProviderInfo>?>(null, vm.resumeTick) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching { host.widgets.providers() }.getOrDefault(emptyList())
-        }
-    }
-    var query by rememberSaveable { mutableStateOf("") }
-    val filtered = remember(query, choices) {
-        choices.orEmpty().filter {
-            it.loadLabel(host.packageManager).contains(query, ignoreCase = true) ||
-                it.provider.packageName.contains(query, ignoreCase = true)
-        }
-    }
-    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(10.dp), singleLine = true,
-        placeholder = { Text("Search widgets") }, leadingIcon = { Icon(Icons.Outlined.Search, null) })
-    LazyColumn {
-        if (choices == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-        else if (filtered.isEmpty()) item { Hint("No widgets found.") }
-        items(filtered.size) { i ->
-            val provider = filtered[i]
-            Option(Icons.Outlined.Widgets, provider.loadLabel(host.packageManager), provider.provider.packageName) {
-                host.widgets.add(owner, provider, replacing)
-            }
         }
     }
 }

@@ -3,18 +3,27 @@ package org.nathalaunch.launcher
 import android.app.Activity
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
+import android.content.Intent
+import android.content.pm.LauncherApps
+import android.os.Build
+import android.os.Bundle
+import android.os.Process
 import android.os.SystemClock
+import android.util.SizeF
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ViewConfiguration
-import android.appwidget.AppWidgetManager
-import android.appwidget.AppWidgetProviderInfo
-import android.content.Intent
-import android.content.pm.LauncherApps
-import android.os.Bundle
-import android.os.Process
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.edit
+import kotlin.math.roundToInt
 
 /** RemoteViews may consume every touch themselves. Cancel a pending click when a hold wins. */
 class LauncherWidgetView(context: Context) : AppWidgetHostView(context) {
@@ -54,43 +63,96 @@ class LauncherWidgetView(context: Context) : AppWidgetHostView(context) {
         return true
     }
 
+    private val resize = Runnable { publishSize(width, height) }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        removeCallbacks(resize)
+        if (oldw == 0 || oldh == 0) publishSize(w, h)
+        else postDelayed(resize, 100)
+    }
+
+    // Remote providers can rebuild expensive lists on every resize. Coalesce a slider drag.
+    @Suppress("DEPRECATION")
+    private fun publishSize(w: Int, h: Int) {
+        if (w <= 0 || h <= 0 || appWidgetId <= 0) return
+        val scale = resources.displayMetrics.density
+        val width = (w / scale).roundToInt()
+        val height = (h / scale).roundToInt()
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 31) {
+                updateAppWidgetSize(Bundle(), listOf(SizeF(width.toFloat(), height.toFloat())))
+            } else updateAppWidgetSize(null, width, height, width, height)
+        }
+    }
+
     override fun onDetachedFromWindow() {
         removeCallbacks(hold)
+        removeCallbacks(resize)
         super.onDetachedFromWindow()
     }
 }
 
-/** Each outstanding Android permission/configuration flow owns exactly one allocated widget ID. */
+val AppWidgetProviderInfo.reconfigurable get() = configure != null &&
+    widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE != 0
+
+fun AppWidgetProviderInfo.suggestedHeight(density: Float): Int {
+    val cells = if (Build.VERSION.SDK_INT >= 31) targetCellHeight else 0
+    return maxOf((minHeight / density + 16).roundToInt(), cells.coerceIn(0, 6) * 72).coerceIn(72, 420)
+}
+
+/** A bind/configure flow commits the new ID only after the provider accepts it. */
 class WidgetController(private val activity: MainActivity) {
+    var revision by mutableIntStateOf(0)
+        private set
+    var lastTouch by mutableLongStateOf(-1L)
+    private val currentPages = mutableStateMapOf<String, Int>()
     val host: AppWidgetHost by lazy {
         object : AppWidgetHost(activity, 1024) {
             override fun onCreateView(context: Context, appWidgetId: Int, appWidget: AppWidgetProviderInfo): AppWidgetHostView =
                 LauncherWidgetView(context)
+
+            override fun onProvidersChanged() { revision++ }
+
+            override fun onProviderChanged(appWidgetId: Int, appWidget: AppWidgetProviderInfo) {
+                super.onProviderChanged(appWidgetId, appWidget)
+                revision++
+            }
+
+            // Preserve a placeholder for the user to repair or replace.
+            override fun onAppWidgetRemoved(appWidgetId: Int) { revision++ }
         }
     }
     val manager by lazy { AppWidgetManager.getInstance(activity) }
     private val vm get() = activity.vm
+    private val prefs by lazy { activity.getSharedPreferences("widget_host", Context.MODE_PRIVATE) }
     private var id = AppWidgetManager.INVALID_APPWIDGET_ID
     private var owner = HOME
     private var replacing: Int? = null
+    private var editing = false
 
     private val bind = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         if (it.resultCode == Activity.RESULT_OK) configure() else discard()
-    }
-    private val configure = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (it.resultCode == Activity.RESULT_OK) finish() else discard()
     }
 
     fun save(out: Bundle) {
         out.putInt("widget.id", id)
         out.putString("widget.owner", owner)
+        out.putBoolean("widget.editing", editing)
         replacing?.let { out.putInt("widget.replacing", it) }
     }
 
     fun restore(state: Bundle?) {
         id = state?.getInt("widget.id") ?: AppWidgetManager.INVALID_APPWIDGET_ID
         owner = state?.getString("widget.owner") ?: HOME
-        replacing = state?.getInt("widget.replacing")?.takeIf { it > 0 }
+        editing = state?.getBoolean("widget.editing") == true
+        replacing = state?.getInt("widget.replacing")?.takeUnless { it == 0 }
+        // A killed picker can leave a newly allocated ID behind. Only release our own pending ID.
+        val pending = prefs.getInt("pending", 0)
+        if (pending > 0 && pending != id) {
+            if (vm.setup.popups.values.none { pending in it.widgets }) release(pending)
+            prefs.edit { remove("pending") }
+        }
     }
 
     fun start() {
@@ -99,74 +161,150 @@ class WidgetController(private val activity: MainActivity) {
 
     fun stop() { runCatching { host.stopListening() } }
 
+    fun selected(owner: String) = currentPages[owner] ?: prefs.getInt("page.$owner", 0)
+
+    fun select(owner: String, widgetId: Int) {
+        if (widgetId == selected(owner)) return
+        currentPages[owner] = widgetId
+        prefs.edit { if (widgetId == 0) remove("page.$owner") else putInt("page.$owner", widgetId) }
+    }
+
+    fun info(id: Int) = if (id > 0) runCatching { manager.getAppWidgetInfo(id) }.getOrNull() else null
+
     fun providers(): List<AppWidgetProviderInfo> = manager.installedProviders.filter {
-        it.profile == Process.myUserHandle() && it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0
-    }.sortedBy { it.loadLabel(activity.packageManager).lowercase() }
+        it.profile == Process.myUserHandle() && it.widgetCategory and AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN != 0 &&
+            it.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER == 0
+    }
 
     fun add(target: String, provider: AppWidgetProviderInfo, old: Int?) {
         if (!allocate(target, old)) return
+        val options = Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
+        }
         runCatching {
-            if (manager.bindAppWidgetIdIfAllowed(id, provider.profile, provider.provider, null)) configure()
+            if (manager.bindAppWidgetIdIfAllowed(id, provider.profile, provider.provider, options)) configure()
             else bind.launch(Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider.provider)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, provider.profile))
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, provider.profile)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_OPTIONS, options))
         }.onFailure { failed() }
     }
 
+    fun addBuiltin(target: String, kind: Builtin, old: Int?) {
+        if (!validate(target, old)) return
+        val widgetId = vm.setup.nextWidgetId()
+        vm.update { it.addBuiltin(target, WidgetSpec(kind, analog = kind == Builtin.Clock), old) }
+        old?.let(::release)
+        afterAdd(target, widgetId)
+    }
+
+    private fun validate(target: String, old: Int?): Boolean {
+        if (!vm.setup.canPlace(target, old)) {
+            activity.message(if (old == null) "This area is full. Move or replace a widget."
+                else "This widget changed. Reopen this area to continue.")
+            return false
+        }
+        return id == AppWidgetManager.INVALID_APPWIDGET_ID
+    }
+
     private fun allocate(target: String, old: Int? = null): Boolean {
-        val capacity = if (target == CLOCK_WIDGET) 1 else 4
-        if (old != null && (old !in vm.setup.popup(target).widgets || manager.getAppWidgetInfo(old) != null)) {
-            activity.message("The widget has changed. Reopen this stack to continue.")
-            return false
-        }
-        if (old == null && vm.setup.popup(target).widgets.size >= capacity) {
-            activity.message("This stack is full. Remove a widget first.")
-            return false
-        }
-        if (id != AppWidgetManager.INVALID_APPWIDGET_ID) return false
+        if (!validate(target, old)) return false
         owner = target
         replacing = old
-        id = runCatching { host.allocateAppWidgetId() }.getOrElse {
+        id = runCatching { host.allocateAppWidgetId() }.getOrNull()?.takeIf { it > 0 } ?: run {
+            replacing = null
             activity.message("Could not allocate a widget.")
             return false
+        }
+        prefs.edit { putInt("pending", id) }
+        return true
+    }
+
+    fun reconfigure(target: String, widgetId: Int) {
+        if (!validate(target, widgetId) || info(widgetId)?.reconfigurable != true) return
+        editing = true
+        owner = target
+        id = widgetId
+        configure()
+    }
+
+    private fun configure() {
+        val info = info(id) ?: return failed()
+        val optional = Build.VERSION.SDK_INT >= 31 && info.reconfigurable &&
+            info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
+        if (info.configure == null || (!editing && optional)) finish()
+        else runCatching {
+            // The host can launch provider configuration even if its activity is not exported.
+            host.startAppWidgetConfigureActivityForResult(activity, id, 0, CONFIGURE, null)
+        }.onFailure { failed() }
+    }
+
+    fun onResult(requestCode: Int, resultCode: Int): Boolean {
+        if (requestCode != CONFIGURE) return false
+        if (id > 0) {
+            if (resultCode == Activity.RESULT_OK) finish() else discard()
         }
         return true
     }
 
-    private fun configure() {
-        val info = manager.getAppWidgetInfo(id) ?: return failed()
-        if (info.configure == null) finish()
-        else runCatching {
-            configure.launch(Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
-                .setComponent(info.configure).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
-        }.onFailure { failed() }
+    private fun finish() {
+        val info = info(id) ?: return failed()
+        if (editing) {
+            reset()
+            revision++
+            return
+        }
+        if (!vm.setup.canPlace(owner, replacing)) return failed()
+        val height = info.suggestedHeight(activity.resources.displayMetrics.density)
+        vm.update { it.placeWidget(owner, id, height, replacing) }
+        replacing?.takeUnless { it == id }?.let(::release)
+        afterAdd(owner, id)
+        reset()
     }
 
-    private fun finish() {
-        val info = manager.getAppWidgetInfo(id) ?: return failed()
-        val suggestedHeight = (info.minHeight / activity.resources.displayMetrics.density + 16).toInt().coerceIn(96, 360)
-        vm.update { it.placeWidget(owner, id, suggestedHeight, replacing) }
-        replacing?.takeUnless { it == id }?.let { previous -> runCatching { host.deleteAppWidgetId(previous) } }
+    private fun afterAdd(target: String, widgetId: Int) {
+        select(target, widgetId)
+        when (vm.current?.page) {
+            Page.WidgetPicker -> {
+                vm.back()
+                vm.editArea(target, widgetId)
+            }
+            Page.Pin -> vm.back()
+            else -> Unit
+        }
+    }
+
+    private fun reset() {
+        if (!editing) prefs.edit { remove("pending") }
+        editing = false
         replacing = null
         id = AppWidgetManager.INVALID_APPWIDGET_ID
-        if (vm.current?.page == Page.WidgetPicker || vm.current?.page == Page.Pin) vm.back()
     }
 
     private fun failed() {
+        activity.message(if (editing) "Could not open widget settings." else "This widget could not be added.")
         discard()
-        activity.message("This widget could not be added.")
     }
 
     private fun discard() {
-        replacing = null
-        if (id != AppWidgetManager.INVALID_APPWIDGET_ID) runCatching { host.deleteAppWidgetId(id) }
-        id = AppWidgetManager.INVALID_APPWIDGET_ID
+        if (!editing && id > 0) release(id)
+        reset()
+    }
+
+    private fun release(widgetId: Int) {
+        if (widgetId > 0) runCatching { host.deleteAppWidgetId(widgetId) }
     }
 
     fun remove(target: String, widgetId: Int) {
-        vm.editPopup(target) { it.copy(widgets = it.widgets - widgetId) }
-        runCatching { host.deleteAppWidgetId(widgetId) }
+        if (widgetId !in vm.setup.popup(target).widgets) return
+        vm.update { it.removeWidget(target, widgetId) }
+        if (selected(target) == widgetId) select(target, 0)
+        release(widgetId)
+    }
+
+    companion object {
+        private const val CONFIGURE = 4510
     }
 
     fun pin(request: LauncherApps.PinItemRequest) {
@@ -187,6 +325,8 @@ class WidgetController(private val activity: MainActivity) {
                     vm.home()
                 }
                 LauncherApps.PinItemRequest.REQUEST_TYPE_APPWIDGET -> {
+                    val provider = checkNotNull(request.getAppWidgetProviderInfo(activity))
+                    check(provider.profile == Process.myUserHandle())
                     if (!allocate(HOME)) return
                     check(request.accept(Bundle().apply { putInt(AppWidgetManager.EXTRA_APPWIDGET_ID, id) }))
                     finish()
