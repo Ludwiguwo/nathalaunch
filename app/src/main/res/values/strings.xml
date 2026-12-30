@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Nathalaunch</string>
+    <string name="gesture_service">Home screen gestures</string>
+    <string name="gesture_description">Lets Nathalaunch open the notification panel on swipe down and lock the screen on double tap. This service does not read screen content or listen for accessibility events.</string>
+    <string name="notification_service">Nathalaunch notifications and playback</string>
+    <style name="Theme.Nathalaunch" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:colorAccent">#8CE3D7</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+    <color name="icon_background">#0D9488</color>
+</resources>

@@ -1,0 +1,36 @@
+Nathalaunch
+Free software under the GNU General Public License, version 3 or later.
+
+Nathalaunch uses the following open source components. The Apache License,
+version 2.0, is included alongside this notice.
+
+AndroidX, Jetpack Compose, Lifecycle and Material 3
+The Android Open Source Project and contributors
+https://android.googlesource.com/platform/frameworks/support/
+
+Material Design icons
+Google and contributors
+https://github.com/google/material-design-icons
+
+Kotlin, kotlinx.coroutines and kotlinx.serialization
+JetBrains and contributors
+https://github.com/JetBrains/kotlin
+https://github.com/Kotlin/kotlinx.coroutines
+https://github.com/Kotlin/kotlinx.serialization
+
+The source distribution includes the Gradle wrapper.
+Gradle, Inc. and contributors
+https://github.com/gradle/gradle
+
+The launcher draws its built-in backgrounds locally. Other installed apps
+and icon packs supply their own icons on the user's device.
+
+Optional weather data comes from Open-Meteo and place names from GeoNames.
+The weather screen converts units, groups observations and maps condition
+codes to symbols. These services supply data only when requested.
+https://open-meteo.com/
+https://www.geonames.org/
+https://creativecommons.org/licenses/by/4.0/
+
+Nathalaunch is an independent project. It has no affiliation with Niagara
+Launcher, the Android Open Source Project, Google, or the data providers.

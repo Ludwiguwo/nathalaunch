@@ -1,0 +1,201 @@
+package org.nathalaunch.launcher
+
+import android.content.Context
+import android.content.Intent
+import android.view.KeyEvent
+import androidx.lifecycle.Lifecycle
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class LauncherUiTest {
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+    private lateinit var original: Setup
+    private lateinit var app: Entry
+
+    @Before fun arrange() {
+        ui.waitUntil(15_000) { ui.activity.vm.loaded }
+        ui.runOnIdle {
+            val vm = ui.activity.vm
+            original = vm.setup
+            app = vm.catalog.apps.first { it.activity != null && !it.privateSpace }
+            vm.home()
+            vm.wantsRole = false
+            vm.update { Setup(ready = true, favorites = listOf(app.id), behavior = Behavior(suggested = false)) }
+        }
+        ui.waitForIdle()
+    }
+
+    @After fun reset() {
+        ui.runOnIdle {
+            if (::original.isInitialized) {
+                val vm = ui.activity.vm
+                vm.home()
+                vm.wantsRole = false
+                vm.update { original }
+            }
+        }
+    }
+
+    @Test fun firstRunFilterSelectAndPersist() {
+        ui.runOnIdle { ui.activity.vm.update { Setup() } }
+        ui.onNodeWithText("Your favorites").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Filter apps").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput(app.title)
+        ui.onNode(hasText(app.title) and hasClickAction() and !hasSetTextAction()).performScrollTo().performClick()
+        ui.onNodeWithText("Done").performClick()
+        ui.runOnIdle {
+            val prefs = ui.activity.getSharedPreferences("launcher", Context.MODE_PRIVATE)
+            val actual = Archives.json.decodeFromString<Setup>(checkNotNull(prefs.getString("setup", null)))
+            assertTrue(actual.ready)
+            assertEquals(listOf(app.id), actual.favorites)
+            ui.activity.vm.wantsRole = false
+        }
+        ui.onNodeWithText(app.title).assertIsDisplayed()
+    }
+
+    @Test fun bothEdgesNavigateAndStarRestoresHome() {
+        ui.onNodeWithContentDescription("App index").performTouchInput { click(center) }
+        ui.runOnIdle { assertTrue(ui.activity.vm.allApps) }
+        ui.onNodeWithContentDescription("App index").performTouchInput { click(Offset(centerX, 2f)) }
+        ui.runOnIdle { assertFalse(ui.activity.vm.allApps) }
+        ui.onRoot().performTouchInput { swipe(Offset(10f, centerY - 50f), Offset(10f, centerY + 75f), 350) }
+        ui.runOnIdle { assertTrue(ui.activity.vm.allApps) }
+        ui.onNodeWithContentDescription("App index").performTouchInput { click(Offset(centerX, height - 4f)) }
+        ui.onNodeWithText("Nathalaunch settings").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun appSwipeOpensPopupAndLongPressOpensOptions() {
+        ui.onNodeWithText(app.title).performTouchInput { swipeRight() }
+        ui.onNodeWithContentDescription("Edit pop-up").assertIsDisplayed()
+        ui.runOnIdle { ui.activity.vm.back() }
+        ui.onNodeWithText(app.title).performTouchInput { longClick() }
+        ui.onNodeWithText("Rename").assertIsDisplayed()
+        ui.onNodeWithText("Remove from favorites").performClick()
+        ui.runOnIdle { assertTrue(ui.activity.vm.setup.favorites.isEmpty()) }
+    }
+
+    @Test fun searchCalculatesAndFiltersHiddenApps() {
+        ui.onRoot().performTouchInput {
+            swipe(Offset(centerX, height * .74f), Offset(centerX, height * .22f), 350)
+        }
+        val field = ui.onNodeWithContentDescription("Search apps")
+        field.performTextInput("2(4+3)^2")
+        ui.onNodeWithText("= 98").assertIsDisplayed()
+        val alias = "QwertyUniqueLauncherTest"
+        ui.runOnIdle {
+            ui.activity.vm.update {
+                it.copy(hidden = setOf(app.id), names = mapOf(app.id to alias))
+            }
+        }
+        field.performTextReplacement(alias)
+        ui.onNode(hasText(alias) and !hasSetTextAction()).assertIsDisplayed()
+        ui.runOnIdle { ui.activity.vm.options { it.copy(hiddenInSearch = false) } }
+        ui.onNodeWithText("No matching apps").assertIsDisplayed()
+    }
+
+    @Test fun searchKeyOpensLocalSettingsAndKeepsQueryOnBack() {
+        ui.onNodeWithContentDescription("Search").performClick()
+        val field = ui.onNodeWithContentDescription("Search apps")
+        field.performTextInput("nathalaunch settings")
+        ui.onNodeWithText("No matching apps").assertDoesNotExist()
+        field.performImeAction()
+        ui.onNodeWithText("Appearance").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithContentDescription("Back").performClick()
+        field.assertTextContains("nathalaunch settings")
+    }
+
+    @Test fun quickButtonRespectsDistinctTapAndSwipe() {
+        ui.onNodeWithContentDescription("Search").performClick()
+        ui.onNodeWithContentDescription("Search apps").assertExists()
+        ui.runOnIdle { ui.activity.vm.home() }
+        ui.onNodeWithContentDescription("Search").performTouchInput {
+            swipe(center, Offset(centerX, centerY - height * 2f), 300)
+        }
+        ui.onNodeWithText("Nathalaunch settings").assertIsDisplayed()
+        ui.onNodeWithText("Appearance").performScrollTo().performClick()
+        ui.onNodeWithText("Wallpaper").assertIsDisplayed()
+    }
+
+    @Test fun hardwareKeysBrowseLaunchByNumberAndContinueTyping() {
+        val keyboard = InstrumentationRegistry.getInstrumentation()
+        fun key(code: Int) {
+            // Modal sheets use an Android window. Wait for key focus to return to the activity.
+            ui.waitForIdle()
+            ui.waitUntil(5000) { ui.activity.hasWindowFocus() }
+            keyboard.sendKeyDownUpSync(code)
+            ui.waitForIdle()
+        }
+        key(KeyEvent.KEYCODE_TAB)
+        ui.runOnIdle { assertTrue(ui.activity.vm.allApps) }
+        key(KeyEvent.KEYCODE_ESCAPE)
+        ui.runOnIdle {
+            assertFalse(ui.activity.vm.allApps)
+            val folder = ui.activity.vm.createFolder("Number key target")
+            ui.activity.vm.update { it.copy(favorites = listOf(folder)) }
+        }
+        key(KeyEvent.KEYCODE_1)
+        ui.onNodeWithContentDescription("Edit pop-up").assertIsDisplayed()
+        ui.runOnIdle { ui.activity.vm.home() }
+        key(KeyEvent.KEYCODE_C)
+        ui.onNodeWithContentDescription("Search apps").performTextInput("am")
+        ui.runOnIdle { assertEquals("cam", ui.activity.vm.query.lowercase()) }
+    }
+
+    @Test fun repeatedHomeOpensSearchButReturnFromAnotherTaskDoesNot() {
+        val scenario = ui.activityRule.scenario
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        // Android pauses a foreground activity before delivering its next intent.
+        scenario.moveToState(Lifecycle.State.STARTED)
+        scenario.onActivity { instrumentation.callActivityOnNewIntent(it, home) }
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        ui.onNodeWithContentDescription("Search apps").assertExists()
+        ui.runOnIdle { ui.activity.vm.home() }
+        scenario.moveToState(Lifecycle.State.CREATED)
+        scenario.onActivity { instrumentation.callActivityOnNewIntent(it, home) }
+        scenario.moveToState(Lifecycle.State.RESUMED)
+        ui.onNodeWithText(app.title).assertIsDisplayed()
+        ui.onNodeWithContentDescription("Search apps").assertDoesNotExist()
+    }
+
+    @Test fun privateProfileEntriesStayOutOfPublicCollections() {
+        val privateProfile = Profile(android.os.Process.myUserHandle(), false, true, false)
+        val secret = Entry(Label("private-id", "Private sample"), profile = privateProfile)
+        val setup = Setup(favorites = listOf(app.id, secret.id))
+        val catalog = Catalog(listOf(app, secret), listOf(privateProfile))
+        val dir = Directory(catalog, setup, emptyMap())
+        assertEquals(listOf(app.id), dir.favorites.map { it.id })
+        assertEquals(listOf(secret), dir.privateApps)
+        assertNull(dir.entries[secret.id])
+        val locked = secret.copy(profile = privateProfile.copy(quiet = true))
+        assertTrue(Directory(catalog.copy(apps = listOf(locked)), setup, emptyMap()).privateApps.isEmpty())
+        assertFalse(dir.search("Private sample", setup, emptyMap()).contains(secret))
+        assertTrue(dir.sections.values.flatten().none { it.id == secret.id })
+    }
+
+    @Test fun folderOpensMembersAndReorderingSurvivesRecreation() {
+        lateinit var folder: String
+        ui.runOnIdle {
+            val vm = ui.activity.vm
+            folder = vm.createFolder("Essentials")
+            vm.editPopup(folder) { it.copy(members = listOf(app.id)) }
+            vm.update { it.copy(favorites = it.favorites.move(1, 0)) }
+        }
+        ui.activityRule.scenario.recreate()
+        ui.waitUntil(10_000) { ui.activity.vm.loaded }
+        ui.onNodeWithText("Essentials").performClick()
+        ui.onNodeWithContentDescription("Edit pop-up").assertIsDisplayed()
+        ui.onNodeWithText(app.title).assertIsDisplayed()
+        ui.runOnIdle { assertEquals(folder, ui.activity.vm.setup.favorites.first()) }
+    }
+}
