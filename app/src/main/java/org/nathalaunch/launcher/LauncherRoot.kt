@@ -163,7 +163,7 @@ private fun Desktop() {
                     item("footer") { ListFooter() }
                 }
             }
-            WaveRails(letters, vm.focusedLetter ?: active) { group ->
+            WaveRails(constraints.maxWidth.toFloat(), letters, vm.focusedLetter ?: active) { group ->
                 when (group) {
                     STAR -> {
                         vm.allApps = false

@@ -99,7 +99,7 @@ fun FavoriteEditor(firstRun: Boolean = false) {
                 else "Drag the handles to change the order.",
                 Modifier.padding(start = inset, end = inset, top = 5.dp, bottom = 10.dp), color = ink.copy(.82f),
                 fontFamily = face, fontSize = 15.sp, lineHeight = 21.sp)
-            Box(Modifier.weight(1f)) {
+            BoxWithConstraints(Modifier.weight(1f)) {
                 LazyColumn(
                     Modifier.fillMaxSize(), state = state,
                     contentPadding = PaddingValues(start = inset, end = inset + 8.dp, top = 4.dp, bottom = 20.dp),
@@ -130,7 +130,7 @@ fun FavoriteEditor(firstRun: Boolean = false) {
                         if (!firstRun) HomeLink(Icons.Outlined.CreateNewFolder, "Create folder") { vm.open(Page.NewFolder) }
                     }
                 }
-                WaveRails(listOf(STAR) + choices.keys + END, null) { letter ->
+                WaveRails(constraints.maxWidth.toFloat(), listOf(STAR) + choices.keys + END, null) { letter ->
                     state.requestScrollToItem(when (letter) { STAR -> 0; END -> index; else -> anchors[letter] ?: 0 })
                 }
             }

@@ -60,6 +60,25 @@ class LauncherTest {
         }
     }
 
+    @Test fun selectedLetterFollowsTheThumbAndClearsAllFourEdges() {
+        for (density in listOf(1f, 1.75f, 3f)) {
+            val width = 320f * density
+            val rail = RailGeometry(480f * density, 27, density)
+            val near = rail.focus(8f * density, 240f * density, width)
+            val middle = rail.focus(160f * density, 240f * density, width)
+            assertEquals(152f * density, middle.inward - near.inward, .001f)
+            assertEquals(240f * density, middle.y, .01f)
+            for (px in 0..320 step 4) for (py in listOf(0, 3, 70, 145, 336, 479, 480)) {
+                val x = px * density
+                val y = py * density
+                val focus = rail.focus(x, y, width)
+                assertTrue(focus.inward in 25f * density..width - 25f * density)
+                assertTrue(focus.y in 25f * density..rail.height - 25f * density)
+                assertTrue(kotlin.math.hypot(focus.inward - x, focus.y - y) >= 57.99f * density)
+            }
+        }
+    }
+
     @Test fun reminderKeepsShortInterruptionsAndResetsAfterLongBreaks() {
         val timer = BreakTimer(1000)
         timer.resume(1200)
