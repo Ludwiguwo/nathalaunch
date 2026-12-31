@@ -226,7 +226,7 @@ object Archives {
                 widgetSpecs = emptyMap(),
                 behavior = setup.behavior.copy(weather = null, excludedCalendars = emptySet()),
             )
-            val templates = homeWidgetAreas.associateWith { owner ->
+            val templates = setup.homeAreas().associateWith { owner ->
                 setup.popup(owner).widgets.filter { it < 0 }.mapNotNull { setup.widgetSpecs[it]?.template() }
             }.filterValues { it.isNotEmpty() }
             Archive(setup = safe, widgetTemplates = templates)
@@ -278,8 +278,8 @@ object Archives {
             ),
             summaries = current.summaries,
         )
-        for (area in homeWidgetAreas) {
-            if (current.popup(area).widgets.isNotEmpty()) continue
+        for (area in data.widgetTemplates.keys) {
+            if (!area.isHomeArea() || current.popup(area).widgets.isNotEmpty()) continue
             for (spec in data.widgetTemplates[area].orEmpty().take(WIDGET_LIMIT)) {
                 restored = restored.addBuiltin(area, spec.template())
             }

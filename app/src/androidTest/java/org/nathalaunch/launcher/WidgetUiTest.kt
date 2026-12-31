@@ -27,7 +27,7 @@ class WidgetUiTest {
         ui.runOnIdle {
             val vm = ui.activity.vm
             original = vm.setup
-            selected = homeWidgetAreas.associateWith(ui.activity.widgets::selected)
+            selected = original.homeAreas().associateWith(ui.activity.widgets::selected)
             val app = vm.catalog.apps.first { it.activity != null && !it.privateSpace }
             vm.wantsRole = false
             vm.home()
@@ -61,14 +61,202 @@ class WidgetUiTest {
 
     private fun onHome() = ui.runOnIdle { ui.activity.vm.home() }
 
+    private fun drag(from: Offset, to: Offset, release: Boolean = true) {
+        ui.onRoot().performTouchInput {
+            down(from)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 80L)
+            moveTo((from + to) / 2f, delayMillis = 70)
+            moveTo(to, delayMillis = 70)
+            if (release) up() else cancel()
+        }
+    }
+
+    @Test fun holdEmptySpaceThenDragFromGalleryAndResizeBothDimensions() {
+        ui.onRoot().performTouchInput { longClick(Offset(centerX, height * .63f)) }
+        val tile = ui.onNodeWithText("World clock").performScrollTo().fetchSemanticsNode().boundsInRoot
+        val root = ui.onRoot().fetchSemanticsNode().boundsInRoot
+        drag(tile.center, Offset(root.center.x, root.height * .69f))
+        val ref = ui.runOnIdle {
+            val vm = ui.activity.vm
+            assertNull(vm.current)
+            assertTrue(vm.setup.popup(HOME).widgets.isEmpty())
+            val id = vm.setup.popup(BELOW_WIDGETS).widgets.single()
+            assertEquals(Builtin.Clock, vm.setup.widget(BELOW_WIDGETS, id).kind)
+            WidgetRef(BELOW_WIDGETS, id)
+        }
+        val box = ui.onNodeWithContentDescription("Move World clock").fetchSemanticsNode().boundsInRoot
+        ui.onNodeWithContentDescription("Resize bottom left").performTouchInput {
+            swipe(center, center + Offset(box.width * .2f, box.height * .3f), 400)
+        }
+        val saved = ui.runOnIdle { ui.activity.vm.setup.widget(ref.owner, ref.id) }
+        assertTrue(saved.width in 75..82)
+        assertTrue(saved.height > Builtin.Clock.height)
+        assertTrue(saved.horizontalPosition >= 96)
+        ui.onNodeWithText("Done").performClick()
+        ui.activityRule.scenario.recreate()
+        ui.runOnIdle { assertEquals(saved, ui.activity.vm.setup.widget(ref.owner, ref.id)) }
+        ui.onNodeWithContentDescription("Resize height").assertDoesNotExist()
+    }
+
+    @Test fun directDragBetweenFavoriteRowsKeepsNotesAndRespectsCancel() {
+        val apps = ui.runOnIdle {
+            val vm = ui.activity.vm
+            val favorites = vm.catalog.apps.filter { it.activity != null && !it.privateSpace }.distinctBy { it.title }.take(4)
+            vm.update { clean.copy(favorites = favorites.map { it.id }).addBuiltin(HOME,
+                WidgetSpec(Builtin.Note, height = 96, note = "Local memo")) }
+            favorites
+        }
+        val centers = apps.map { ui.onNodeWithText(it.title).fetchSemanticsNode().boundsInRoot.center }
+        val count = centers.indexOfFirst { it.y > centers.first().y + 4f }
+        assertTrue("Expected at least two rows of favorites", count > 0)
+        val middle = ui.onRoot().fetchSemanticsNode().boundsInRoot.center.x
+        val target = Offset(middle, (centers[0].y + centers[count].y) / 2f)
+        val from = ui.onNodeWithText("Local memo").fetchSemanticsNode().boundsInRoot.center
+        drag(from, target, release = false)
+        assertEquals("Local memo", current().note)
+        ui.runOnIdle { ui.activity.vm.selectWidget(null) }
+        drag(from, target)
+        val gap = favoriteGap(count)
+        ui.runOnIdle {
+            val vm = ui.activity.vm
+            assertNull(vm.current)
+            assertEquals(WidgetRef(gap, -1), vm.selectedWidget)
+            assertEquals("Local memo", vm.setup.widget(gap, -1).note)
+            assertTrue(vm.setup.popup(HOME).widgets.isEmpty())
+            assertEquals(apps.map { it.id }, vm.setup.favorites)
+        }
+        ui.onNodeWithText("Done").performClick()
+        val memo = ui.onNodeWithText("Local memo").fetchSemanticsNode().boundsInRoot
+        assertTrue(memo.top > ui.onNodeWithText(apps.first().title).fetchSemanticsNode().boundsInRoot.center.y)
+        assertTrue(memo.bottom < ui.onNodeWithText(apps[count].title).fetchSemanticsNode().boundsInRoot.center.y)
+        ui.runOnIdle { ui.activity.vm.update { it.copy(favorites = emptyList()) } }
+        ui.onNodeWithText("Local memo").assertIsDisplayed()
+    }
+
+    @Test fun reorderingByHoldingAndDraggingDoesNotClickOrReplaceEitherCard() {
+        val one = WidgetSpec(Builtin.Note, height = 108, note = "First draft")
+        val two = one.copy(note = "Second draft")
+        ui.runOnIdle {
+            ui.activity.vm.update {
+                clean.addBuiltin(HOME, one).addBuiltin(HOME, two).withPopup(HOME) { it.copy(layout = WidgetLayout.Column) }
+            }
+        }
+        val from = ui.onNodeWithText("First draft").fetchSemanticsNode().boundsInRoot.center
+        val second = ui.onNodeWithText("Second draft").fetchSemanticsNode().boundsInRoot.center
+        drag(from, second + Offset(0f, (second.y - from.y) * .28f))
+        ui.runOnIdle {
+            val vm = ui.activity.vm
+            assertEquals(listOf(-2, -1), vm.setup.popup(HOME).widgets)
+            assertEquals(mapOf(-1 to one, -2 to two), vm.setup.widgetSpecs)
+            assertNull(vm.current)
+        }
+        ui.onNodeWithContentDescription("Resize height").assertIsDisplayed()
+        ui.onRoot().performTouchInput { click(Offset(centerX, height * .83f)) }
+        ui.onNodeWithContentDescription("Resize height").assertDoesNotExist()
+        ui.onNodeWithText("First draft").performTouchInput { click() }
+        ui.onNode(hasSetTextAction()).assertIsDisplayed()
+    }
+
+    @Test fun backDuringGalleryDragCancelsThePlacementUntilTheFingerLifts() {
+        ui.runOnIdle { ui.activity.vm.open(Page.WidgetPicker) }
+        val tile = ui.onNodeWithText("Today").performScrollTo().fetchSemanticsNode().boundsInRoot
+        ui.onRoot().performTouchInput {
+            down(tile.center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 80L)
+            moveBy(Offset(1f, 0f))
+        }
+        ui.onNodeWithText("Below favorites").assertIsDisplayed()
+        ui.runOnIdle { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.onRoot().performTouchInput { moveTo(Offset(centerX, height * .64f)); up() }
+        ui.onNodeWithText("Search widgets").assertIsDisplayed()
+        ui.runOnIdle { assertTrue(ui.activity.vm.setup.widgetSpecs.isEmpty()) }
+    }
+
+    @Test fun draggingACardOntoAnotherMakesAStackAndKeepsBothInteractive() {
+        val first = WidgetSpec(Builtin.Note, note = "Bottom page", height = 114)
+        val second = WidgetSpec(Builtin.Note, note = "Top page", height = 114)
+        ui.runOnIdle {
+            ui.activity.vm.update {
+                clean.addBuiltin(HOME, first).addBuiltin(BELOW_WIDGETS, second)
+                    .withPopup(HOME) { it.copy(layout = WidgetLayout.Column) }
+            }
+        }
+        val target = ui.onNodeWithText("Bottom page").fetchSemanticsNode().boundsInRoot.center
+        val from = ui.onNodeWithText("Top page").fetchSemanticsNode().boundsInRoot.center
+        drag(from, target)
+        ui.runOnIdle {
+            val area = ui.activity.vm.setup.popup(HOME)
+            assertEquals(WidgetLayout.Stack, area.layout)
+            assertEquals(listOf(-1, -2), area.widgets)
+            assertTrue(ui.activity.vm.setup.popup(BELOW_WIDGETS).widgets.isEmpty())
+        }
+        ui.onNodeWithText("Done").performClick()
+        ui.onNodeWithText("Top page").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Widget page 1 of 2").performClick()
+        ui.onNodeWithText("Bottom page").assertIsDisplayed()
+    }
+
+    @Test fun draggingWithinATallClockMovesItSidewaysAndCanceledResizesNeverPersist() {
+        val ref = WidgetRef(CLOCK_WIDGET, -1)
+        val card = WidgetSpec(Builtin.Note, title = "Clock note", height = 246, width = 64, position = 0)
+        ui.runOnIdle {
+            ui.activity.vm.update { clean.addBuiltin(CLOCK_WIDGET, card) }
+            ui.activity.vm.selectWidget(ref)
+        }
+        val source = ui.onNodeWithContentDescription("Move Clock note").fetchSemanticsNode().boundsInRoot
+        val start = Offset(source.center.x, source.bottom - source.height * .18f)
+        ui.onRoot().performTouchInput { swipe(start, start + Offset(source.width * .35f, 0f), 400) }
+        val moved = ui.runOnIdle {
+            val vm = ui.activity.vm
+            assertEquals(ref, vm.selectedWidget)
+            vm.setup.widget(ref.owner, ref.id)
+        }
+        assertTrue(moved.horizontalPosition in 50..79)
+        assertEquals(card.copy(position = moved.position), moved)
+        ui.onNodeWithContentDescription("Resize height").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -100f))
+        }
+        val preview = ui.onNodeWithContentDescription("Move Clock note").fetchSemanticsNode().boundsInRoot
+        assertTrue("Resize must be visible before release", preview.height < source.height - 70f)
+        ui.onRoot().performTouchInput { cancel() }
+        ui.runOnIdle { assertEquals(moved, ui.activity.vm.setup.widget(ref.owner, ref.id)) }
+        val restored = ui.onNodeWithContentDescription("Move Clock note").fetchSemanticsNode().boundsInRoot
+        assertEquals(source.height, restored.height, 1f)
+    }
+
+    @Test fun horizontalDragSwapsGridNeighborsInEitherDirection() {
+        val one = WidgetSpec(Builtin.Note, note = "Alpha")
+        val two = WidgetSpec(Builtin.Note, note = "Beta")
+        ui.runOnIdle {
+            ui.activity.vm.update {
+                clean.addBuiltin(HOME, one).addBuiltin(HOME, two).withPopup(HOME) { it.copy(layout = WidgetLayout.Grid) }
+            }
+        }
+        for (expected in listOf(listOf(-2, -1), listOf(-1, -2))) {
+            val a = ui.onNodeWithText("Alpha").fetchSemanticsNode().boundsInRoot.center
+            val b = ui.onNodeWithText("Beta").fetchSemanticsNode().boundsInRoot.center
+            drag(a, b)
+            ui.runOnIdle {
+                val area = ui.activity.vm.setup.popup(HOME)
+                assertEquals(expected, area.widgets)
+                assertEquals(WidgetLayout.Grid, area.layout)
+            }
+            ui.onNodeWithText("Done").performClick()
+            val moved = ui.onNodeWithText("Alpha").fetchSemanticsNode().boundsInRoot.center
+            assertEquals(b.x, moved.x, 3f)
+        }
+    }
+
     @Test fun galleryAddsChecklistAndEditsPersistAcrossRecreation() {
         ui.runOnIdle { ui.activity.vm.open(Page.Settings) }
         ui.onNodeWithText("Widgets").performScrollTo().performClick()
-        ui.onNodeWithText("Below date").performScrollTo().performClick()
         ui.onNodeWithText("Built-in").performClick()
         ui.onNode(hasSetTextAction()).performTextInput("check")
         ui.onNodeWithText("Checklist").performClick()
-        ui.onNodeWithText("Add task").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Resize height").assertIsDisplayed()
+        ui.onNodeWithText("Done").performClick()
+        ui.onNodeWithContentDescription("Add task").performClick()
         ui.onNode(hasSetTextAction()).performTextInput("Pick up camera")
         ui.onNodeWithText("Save").performClick()
         onHome()
@@ -89,6 +277,21 @@ class WidgetUiTest {
     @Test fun holdOnClickableContentResizesByTapAndDragAndAppliesStyle() {
         place(WidgetSpec(Builtin.Note, note = "Hold this"))
         ui.onNodeWithText("Hold this").performTouchInput { longClick() }
+        ui.onNodeWithText("Size").assertDoesNotExist()
+        val left = ui.onNodeWithContentDescription("Resize from left").fetchSemanticsNode().boundsInRoot.center.x
+        val right = ui.onNodeWithContentDescription("Resize from right").fetchSemanticsNode().boundsInRoot.center.x
+        ui.onNodeWithContentDescription("Resize from right").performTouchInput {
+            swipe(center, center - Offset((right - left) * .28f, 0f), 360)
+        }
+        assertTrue("Width should follow the handle", current().width in 68..74)
+        assertEquals(left, ui.onNodeWithContentDescription("Resize from left").fetchSemanticsNode().boundsInRoot.center.x, 3f)
+        ui.onNodeWithContentDescription("Resize height").performTouchInput {
+            swipe(center, center + Offset(0f, 78f), 360)
+        }
+        assertTrue(current().height > Builtin.Note.height)
+        ui.onNodeWithContentDescription("Edit widget").performClick()
+        ui.onNodeWithText("Size").assertDoesNotExist()
+        ui.onNodeWithText("More options").performScrollTo().performClick()
         ui.onNodeWithText("Size").performScrollTo().performClick()
         ui.onNodeWithContentDescription("Width").performScrollTo().performTouchInput { click(Offset(width * .6f, centerY)) }
         assertTrue("Slider tap was lost", current().width in 76..84)
@@ -111,6 +314,7 @@ class WidgetUiTest {
     @Test fun moveWithoutDroppingDataAndRestorePreviousClockSlot() {
         place(WidgetSpec(Builtin.Note, title = "A label", note = "Move this"))
         ui.onNodeWithText("Move this").performTouchInput { longClick() }
+        ui.onNodeWithContentDescription("Edit widget").performClick()
         ui.onNodeWithContentDescription("Move widget").performClick()
         ui.onNodeWithText("In place of clock").performScrollTo().performClick()
         ui.runOnIdle {
@@ -118,6 +322,7 @@ class WidgetUiTest {
             assertTrue(setup.popup(HOME).widgets.isEmpty())
             assertEquals("Move this", setup.widget(CLOCK_WIDGET, setup.popup(CLOCK_WIDGET).widgets.single()).note)
         }
+        ui.onNodeWithText("More options").performScrollTo().performClick()
         ui.onNodeWithText("Layout").performScrollTo().performClick()
         ui.onNodeWithText("Restore launcher clock").performScrollTo().performClick()
         assertEquals("A label", current().title)
@@ -148,6 +353,7 @@ class WidgetUiTest {
     @Test fun cancelledReplacementRetainsPrivateContent() {
         place(WidgetSpec(Builtin.Note, note = "Do not replace"))
         ui.onNodeWithText("Do not replace").performTouchInput { longClick() }
+        ui.onNodeWithContentDescription("Edit widget").performClick()
         ui.onNodeWithContentDescription("Replace widget").performClick()
         ui.onNodeWithText("Today").performClick()
         ui.onNodeWithText("Cancel").performClick()

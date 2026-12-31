@@ -34,7 +34,7 @@ fun SettingsHome() {
     Option(Icons.Outlined.StarOutline, "Favorites", "Reorder apps, shortcuts and folders") { vm.open(Page.Favorites) }
     Option(Icons.Outlined.Palette, "Themes", "Choose from ten looks or save your own") { vm.open(Page.Themes) }
     Option(Icons.Outlined.Tune, "Appearance", "Wallpaper, icons, alphabet and fonts") { vm.open(Page.Look) }
-    Option(Icons.Outlined.Widgets, "Widgets", "Add, arrange and style your widgets") { vm.open(Page.Widgets) }
+    Option(Icons.Outlined.Widgets, "Widgets", "Tap to add or drag a widget onto Home") { vm.open(Page.WidgetPicker) }
     Option(Icons.Outlined.Schedule, "Clock and widgets", "Time, date, calendar and weather") { vm.open(Page.Clock) }
     Option(Icons.Outlined.TouchApp, "Gestures", "Swipes, double tap and quick button") { vm.open(Page.Gestures) }
     Caption("Tools")
@@ -271,7 +271,7 @@ fun HelpPanel() {
     Hint("Choose a look in Themes. Use Appearance to customize it, then go to Themes > My themes to save your version.")
     Hint("Long press an app to rename, hide or favorite it. Drag the handles in Edit favorites to reorder the list. " +
         "Swipe right on an app to open its shortcuts, notifications, related apps and widgets. Swipe left to clear notifications.")
-    Hint("Long press the clock to move it or add widgets. Long press the quick button to change its two actions.")
+    Hint("Hold empty space on Home to add a widget. Hold a widget, then drag it to move or pull a handle to resize. Hold the quick button to change its two actions.")
     Caption("Privacy")
     Hint("No account, ads, analytics or paid features. Launch history, favorites and settings are stored on this device. " +
         "Weather sends your chosen place or rounded coordinates to Open-Meteo. Web suggestions send search text to the provider you select.")

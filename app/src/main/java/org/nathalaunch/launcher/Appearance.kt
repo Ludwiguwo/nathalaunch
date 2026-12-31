@@ -89,8 +89,7 @@ fun ClockSettings() {
     val look = vm.look
     val b = vm.behavior
     val enabled = b.events && host.can(Manifest.permission.READ_CALENDAR)
-    Option(Icons.Outlined.Widgets, "Manage widgets", "Placements, stacks, size and style") { vm.open(Page.Widgets) }
-    if (vm.setup.canPlace(HOME, null)) Option(Icons.Outlined.Add, "Add a widget") { vm.open(Page.WidgetPicker, HOME) }
+    Option(Icons.Outlined.Widgets, "Add a widget", "Choose a preset or a widget from an app") { vm.open(Page.WidgetPicker) }
     RangeSetting("Move clock and favorites", look.topSpace, 0..70, "%") { n -> vm.appearance { it.copy(topSpace = n) } }
     Caption("Clock")
     if (vm.setup.popup(CLOCK_WIDGET).widgets.isEmpty()) {
