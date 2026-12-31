@@ -6,6 +6,7 @@ import android.view.KeyEvent
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -72,6 +73,45 @@ class LauncherUiTest {
         ui.runOnIdle { assertTrue(ui.activity.vm.allApps) }
         ui.onNodeWithContentDescription("App index").performTouchInput { click(Offset(centerX, height - 4f)) }
         ui.onNodeWithText("Nathalaunch settings").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun highlightedLetterTracksTheFingerAcrossTheScreenFromEitherEdge() {
+        val root = ui.onRoot()
+        val density = ui.density.density
+        fun checkIndicator(x: Float, y: Float) {
+            val pixels = root.captureToImage().toPixelMap()
+            // Sample the ring outside the glyph. The accent is bright green for this test.
+            val ring = listOf(Offset(-16f, 0f), Offset(16f, 0f), Offset(0f, -16f), Offset(0f, 16f))
+            val green = ring.count {
+                val color = pixels[(x + it.x * density).toInt(), (y + it.y * density).toInt()]
+                color.green > .88f && color.red < .25f && color.blue < .25f
+            }
+            assertTrue("Expected a visible selection at ($x, $y), found $green points", green >= 3)
+        }
+        for (side in listOf(LetterSide.Right, LetterSide.Left, LetterSide.Invisible)) {
+            ui.runOnIdle {
+                ui.activity.vm.home()
+                ui.activity.vm.appearance { it.copy(alphabet = side, accent = 0xff00ff00.toInt()) }
+            }
+            val bounds = root.fetchSemanticsNode().boundsInRoot
+            val left = side == LetterSide.Left
+            val y = bounds.center.y
+            val x = if (left) 12f * density else bounds.width - 12f * density
+            val offset = if (left) 58f * density else -58f * density
+            root.performTouchInput { down(Offset(x, y)) }
+            checkIndicator(x + offset, y)
+            val group = ui.runOnIdle { ui.activity.vm.focusedLetter }
+            assertNotNull(group)
+            root.performTouchInput { moveTo(Offset(centerX, y)) }
+            checkIndicator(bounds.center.x + offset, y)
+            ui.runOnIdle { assertEquals(group, ui.activity.vm.focusedLetter) }
+            val next = y + 50f * density
+            root.performTouchInput { moveTo(Offset(centerX, next)) }
+            checkIndicator(bounds.center.x + offset, next)
+            ui.runOnIdle { assertNotEquals(group, ui.activity.vm.focusedLetter) }
+            root.performTouchInput { up() }
+            ui.runOnIdle { assertTrue(ui.activity.vm.allApps) }
+        }
     }
 
     @Test fun appSwipeOpensPopupAndLongPressOpensOptions() {

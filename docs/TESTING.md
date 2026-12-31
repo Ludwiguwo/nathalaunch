@@ -16,7 +16,7 @@ adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.
 adb shell am instrument -w org.nathalaunch.launcher.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Check the instrumentation summary for `OK (25 tests)`. The process exit code alone is insufficient. Debug and release share a package name. Avoid installing the debug APK on a device with a production setup.
+Check the instrumentation summary for `OK (33 tests)`. The process exit code alone is insufficient. Debug and release share a package name. Avoid installing the debug APK on a device with a production setup.
 
 Verify the optimized preview before installing it.
 
@@ -29,6 +29,21 @@ adb shell am start -n org.nathalaunch.launcher.preview/org.nathalaunch.launcher.
 adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME
 ```
 
+## Preview 0.4.0 Home gesture checks
+
+All 32 local tests passed. They cover thumb clearance at both edges, resize limits, fixed opposite edges, widget IDs, rejected drops, and backups that retain placement without including private widget contents.
+
+All 33 device tests passed on each AOSP emulator running Android 9 (API 28), Android 15 (API 35) and Android 16 (API 36). They include the following checks.
+
+- Pull the index inward from each edge, including with the index hidden. Sample the rendered highlight around the glyph and confirm that a horizontal move preserves the selected letter.
+- Hold empty space, drag a preset out of the gallery and resize it from the corner. Recreate the activity and check its saved dimensions.
+- Drag a note between favorite rows, reorder a list, swap neighboring cards in a grid, and drop a widget onto another to create a stack. Check that the original contents and tap actions still work.
+- Cancel with Back while holding a gallery preview. Cancel a resize after the live preview changes. Confirm neither gesture writes a new placement or size.
+
+For a manual Android 15 upgrade check, start with the published 0.3.0 preview, two favorite apps, an Android Clock widget and a Tokyo clock. Install the new preview with the same signing key using the commands above. Check both pages and move the Android widget between the favorites. The two favorites, time zone and Android widget ID survived the upgrade and move. Tapping the widget opened Clock.
+
+For the Android 15 provider check, hold **Widget test counter** in the gallery and drag it between favorites. Complete Android's binding and setup prompts. Tap the button once, then hold it, resize both axes and drag it across the scrolling list. The reported size changed from 298 x 120 dp to 223 x 183 dp. The counters stayed at one setup and one tap until the next intentional tap.
+
 ## Preview 0.3.0 results
 
 - All 28 local tests passed. The widget cases cover migration from 0.2.0, independent copies, moves and replacements, size bounds, timers, calendar dates and backup filtering.
@@ -36,9 +51,9 @@ adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c 
 - Debug, optimized preview and unsigned release builds succeeded. Lint reported zero errors and five dependency update suggestions.
 - Installing the optimized 0.3.0 preview over 0.2.0 kept favorites on all three emulators. The Android 15 phone retained the same Android Clock widget ID. The old clock still worked after adding a Tokyo clock and switching pages. The Android 9 gallery showed two columns at 320 dp. A tablet displayed two different Home widgets side by side.
 
-## Widget checks
+## Preview 0.3.0 widget checks
 
-The instrumentation APK includes two test providers. Install both debug APKs as above, open **Widgets** in the debug launcher, choose an empty Home area and switch to **Apps** in the gallery. These providers belong to the separate test package and are absent from the preview.
+The instrumentation APK includes two test providers. Install both debug APKs as above, open **Widgets** in the debug launcher and switch to **Apps** in the gallery. In 0.3.0, choose an empty Home area first. These providers belong to the separate test package and are absent from the preview.
 
 | Scenario | Steps and observed behavior |
 | --- | --- |

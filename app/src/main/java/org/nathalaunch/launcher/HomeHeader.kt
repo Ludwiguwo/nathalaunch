@@ -75,7 +75,7 @@ fun HomeHeader(cards: Set<Builtin>) {
     val top = if (LocalWide.current) 8.dp else 0.dp
     Column(Modifier.fillMaxWidth().padding(top = top)) {
         if (vm.setup.popup(CLOCK_WIDGET).widgets.isNotEmpty()) {
-            WidgetStack(CLOCK_WIDGET)
+            WidgetStack(CLOCK_WIDGET, Modifier.clockDropTarget())
         } else if (!today && clock != ClockStyle.Hidden) {
             val is24 = host.hours24(look.format)
             val h = time.format(DateTimeFormatter.ofPattern(if (is24) "HH" else "h"))
@@ -83,7 +83,7 @@ fun HomeHeader(cards: Set<Builtin>) {
             val separator = if (clock == ClockStyle.Stacked) "\n" else ":"
             val size = look.clockSize
             Text(h + separator + m,
-                Modifier.combinedClickable(onClick = { host.action(vm.behavior.clockTap, dir) }, onLongClick = edit,
+                Modifier.clockDropTarget().combinedClickable(onClick = { host.action(vm.behavior.clockTap, dir) }, onLongClick = edit,
                     onLongClickLabel = "Clock and widgets").padding(end = 16.dp, bottom = 1.dp),
                 color = ink, fontFamily = clockFace, style = style,
                 letterSpacing = (if (clock == ClockStyle.Digital) -2 else -1).sp,

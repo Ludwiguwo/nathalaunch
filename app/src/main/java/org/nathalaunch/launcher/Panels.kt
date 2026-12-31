@@ -5,12 +5,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 
+@Composable
 private fun Panel.title(dir: Directory) = when (page) {
     Page.Settings -> "Nathalaunch settings"
     Page.Look -> "Appearance"
@@ -22,8 +25,10 @@ private fun Panel.title(dir: Directory) = when (page) {
     Page.Icons -> "App icons"
     Page.IconChoice -> "Change icon"
     Page.Wallpaper -> "Wallpaper"
-    Page.Widgets -> "Widgets"
-    Page.WidgetList -> dir.entries[id]?.title ?: widgetAreaName(id)
+    Page.Widgets -> "Manage widgets"
+    Page.WidgetList -> if (id.isHomeArea()) {
+        model.setup.popup(id).widgets.singleOrNull()?.let { widgetLabel(id, it) } ?: widgetAreaName(id)
+    } else dir.entries[id]?.title ?: widgetAreaName(id)
     Page.WidgetPicker -> if (extra.isEmpty()) "Add a widget" else "Replace widget"
     Page.EditPopup -> "Edit pop-up"
     Page.Members -> "Pop-up contents"
@@ -89,7 +94,13 @@ fun PanelHost(panel: Panel) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding(),
                 contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 680.dp).fillMaxHeight().padding(horizontal = 12.dp)) {
-                    Header(panel.title(dir), vm::back)
+                    Header(panel.title(dir), vm::back) {
+                        if (page == Page.WidgetPicker && id.isEmpty()) {
+                            IconButton(onClick = { vm.open(Page.Widgets) }) {
+                                Icon(Icons.Outlined.Tune, "Manage widgets")
+                            }
+                        }
+                    }
                     when (page) {
                         Page.Hidden, Page.Headphones, Page.Muted, Page.Summaries, Page.Reminders,
                         Page.Members, Page.ChooseAction -> ItemPicker(panel)

@@ -6,6 +6,64 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WidgetTest {
+    @Test fun draggingUsesStableIdsAndKeepsContentsEvenWhenAnAreaIsFull() {
+        val note = WidgetSpec(Builtin.Note, note = "Local", width = 64)
+        val start = Setup().addBuiltin(HOME, note).placeWidget(HOME, 21, 181)
+            .placeWidget(HOME, 22, 126).placeWidget(HOME, 23, 195).placeWidget(CLOCK_WIDGET, 24, 117)
+        val bound = WidgetRef(CLOCK_WIDGET, 24)
+        assertEquals(start, start.dropWidget(bound, WidgetDrop(HOME, before = 21)))
+        val arranged = start.dropWidget(WidgetRef(HOME, 23), WidgetDrop(HOME, before = 21))
+        assertEquals(listOf(-1, 23, 21, 22), arranged.popup(HOME).widgets)
+        val gap = favoriteGap(2)
+        val moved = arranged.dropWidget(WidgetRef(HOME, -1), WidgetDrop(gap, position = 78))
+        assertEquals(note.copy(position = 78), moved.widget(gap, -1))
+        assertEquals(moved, moved.dropWidget(WidgetRef(HOME, -1), WidgetDrop(ABOVE_WIDGETS)))
+        val placed = moved.dropWidget(bound, WidgetDrop(gap, before = -1, layout = WidgetLayout.Stack))
+        assertEquals(listOf(24, -1), placed.popup(gap).widgets)
+        assertEquals(117, placed.widget(gap, 24).height)
+        assertEquals(WidgetLayout.Stack, placed.popup(gap).layout)
+        assertTrue(placed.popup(CLOCK_WIDGET).widgets.isEmpty())
+        assertEquals(placed, placed.dropWidget(WidgetRef(gap, 24), WidgetDrop(gap, before = 24)))
+        assertEquals(5, placed.popups.values.flatMap { it.widgets }.distinct().size)
+    }
+
+    @Test fun resizingAnchorsTheOppositeEdgeAndClampsDimensions() {
+        val note = WidgetSpec(Builtin.Note, width = 60, position = 25, height = 190)
+        // The widget occupies 30..210 dp in a 300 dp row.
+        val start = note.resized(300f, -30f, 0f, -65f)
+        assertEquals(70, start.width)
+        assertEquals(0, start.position)
+        assertEquals(125, start.height)
+        val end = note.resized(300f, 0f, 30f, 15f)
+        assertEquals(70, end.width)
+        assertEquals(33, end.position)
+        assertEquals(205, end.height)
+        assertEquals(note.copy(height = 88), note.resized(300f, 0f, 0f, -600f))
+        val small = note.resized(300f, 0f, -700f, 800f)
+        assertEquals(50, small.width)
+        assertEquals(20, small.position)
+        assertEquals(540, small.height)
+        assertEquals(100, note.resized(90f, -20f, 0f, 0f).width)
+        assertEquals(note, note.resized(0f, -300f, 0f, 0f))
+    }
+
+    @Test fun placementSurvivesBackupWithoutExportingPrivateWidgetData() {
+        val gap = favoriteGap(3)
+        val note = WidgetSpec(Builtin.Note, width = 68, position = 47, note = "Confidential")
+        val setup = Setup().addBuiltin(gap, note).placeWidget(gap, 98275, 156)
+        val file = Archives.encode(setup, false)
+        assertFalse(file.contains("Confidential"))
+        assertFalse(file.contains("98275"))
+        val restored = Archives.restore(file, Setup())
+        assertEquals(listOf(gap), restored.widgetGaps())
+        assertEquals(note.copy(note = ""), restored.widgetSpecs.getValue(restored.popup(gap).widgets.single()))
+        assertEquals(100, note.copy(position = 370).normalized().horizontalPosition)
+        assertEquals(0, note.copy(position = null, align = WidgetAlign.Start).horizontalPosition)
+        assertFalse(favoriteGap(0).isHomeArea())
+        assertFalse(favoriteGap(3001).isHomeArea())
+        assertFalse("favorite-gap:+2".isHomeArea())
+    }
+
     @Test fun migratingThePreviousSetupKeepsBindingsAndIndependentSizes() {
         val legacy = """{"ready":true,"popups":{"home":{"widgets":[8,9],"widgetHeight":211},
             "camera":{"widgets":[72],"widgetHeight":98}}}"""

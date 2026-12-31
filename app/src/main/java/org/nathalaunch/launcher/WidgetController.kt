@@ -72,7 +72,7 @@ class LauncherWidgetView(context: Context) : AppWidgetHostView(context) {
         else postDelayed(resize, 100)
     }
 
-    // Remote providers can rebuild expensive lists on every resize. Coalesce a slider drag.
+    // Remote providers can rebuild expensive lists on every resize. Coalesce a drag.
     @Suppress("DEPRECATION")
     private fun publishSize(w: Int, h: Int) {
         if (w <= 0 || h <= 0 || appWidgetId <= 0) return
@@ -105,6 +105,7 @@ fun AppWidgetProviderInfo.suggestedHeight(density: Float): Int {
 class WidgetController(private val activity: MainActivity) {
     var revision by mutableIntStateOf(0)
         private set
+    val touch = WidgetTouch()
     var lastTouch by mutableLongStateOf(-1L)
     private val currentPages = mutableStateMapOf<String, Int>()
     val host: AppWidgetHost by lazy {
@@ -129,6 +130,7 @@ class WidgetController(private val activity: MainActivity) {
     private var id = AppWidgetManager.INVALID_APPWIDGET_ID
     private var owner = HOME
     private var replacing: Int? = null
+    private var drop: WidgetDrop? = null
     private var editing = false
 
     private val bind = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -140,6 +142,11 @@ class WidgetController(private val activity: MainActivity) {
         out.putString("widget.owner", owner)
         out.putBoolean("widget.editing", editing)
         replacing?.let { out.putInt("widget.replacing", it) }
+        drop?.let {
+            out.putBoolean("widget.drop", true)
+            it.before?.let { before -> out.putInt("widget.before", before) }
+            out.putString("widget.layout", it.layout?.name)
+        }
     }
 
     fun restore(state: Bundle?) {
@@ -147,6 +154,10 @@ class WidgetController(private val activity: MainActivity) {
         owner = state?.getString("widget.owner") ?: HOME
         editing = state?.getBoolean("widget.editing") == true
         replacing = state?.getInt("widget.replacing")?.takeUnless { it == 0 }
+        if (state?.getBoolean("widget.drop") == true) {
+            drop = WidgetDrop(owner, state.getInt("widget.before").takeUnless { it == 0 },
+                WidgetLayout.entries.find { it.name == state.getString("widget.layout") })
+        }
         // A killed picker can leave a newly allocated ID behind. Only release our own pending ID.
         val pending = prefs.getInt("pending", 0)
         if (pending > 0 && pending != id) {
@@ -176,8 +187,9 @@ class WidgetController(private val activity: MainActivity) {
             it.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER == 0
     }
 
-    fun add(target: String, provider: AppWidgetProviderInfo, old: Int?) {
+    fun add(target: String, provider: AppWidgetProviderInfo, old: Int?, placement: WidgetDrop? = null) {
         if (!allocate(target, old)) return
+        drop = placement
         val options = Bundle().apply {
             putInt(AppWidgetManager.OPTION_APPWIDGET_HOST_CATEGORY, AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)
         }
@@ -191,10 +203,13 @@ class WidgetController(private val activity: MainActivity) {
         }.onFailure { failed() }
     }
 
-    fun addBuiltin(target: String, kind: Builtin, old: Int?) {
+    fun addBuiltin(target: String, kind: Builtin, old: Int?, placement: WidgetDrop? = null) {
         if (!validate(target, old)) return
         val widgetId = vm.setup.nextWidgetId()
-        vm.update { it.addBuiltin(target, WidgetSpec(kind, analog = kind == Builtin.Clock), old) }
+        vm.update {
+            val next = it.addBuiltin(target, WidgetSpec(kind, analog = kind == Builtin.Clock), old)
+            if (placement == null) next else next.dropWidget(WidgetRef(target, widgetId), placement)
+        }
         old?.let(::release)
         afterAdd(target, widgetId)
     }
@@ -257,7 +272,11 @@ class WidgetController(private val activity: MainActivity) {
         }
         if (!vm.setup.canPlace(owner, replacing)) return failed()
         val height = info.suggestedHeight(activity.resources.displayMetrics.density)
-        vm.update { it.placeWidget(owner, id, height, replacing) }
+        val placement = drop
+        vm.update {
+            val next = it.placeWidget(owner, id, height, replacing)
+            if (placement == null) next else next.dropWidget(WidgetRef(owner, id), placement)
+        }
         replacing?.takeUnless { it == id }?.let(::release)
         afterAdd(owner, id)
         reset()
@@ -265,19 +284,19 @@ class WidgetController(private val activity: MainActivity) {
 
     private fun afterAdd(target: String, widgetId: Int) {
         select(target, widgetId)
-        when (vm.current?.page) {
-            Page.WidgetPicker -> {
-                vm.back()
-                vm.editArea(target, widgetId)
-            }
-            Page.Pin -> vm.back()
-            else -> Unit
+        if (target.isHomeArea()) {
+            if (vm.current?.page == Page.Pin) vm.back()
+            vm.selectWidget(WidgetRef(target, widgetId))
+        } else if (vm.current?.page == Page.WidgetPicker) {
+            vm.back()
+            vm.editArea(target, widgetId)
         }
     }
 
     private fun reset() {
         if (!editing) prefs.edit { remove("pending") }
         editing = false
+        drop = null
         replacing = null
         id = AppWidgetManager.INVALID_APPWIDGET_ID
     }

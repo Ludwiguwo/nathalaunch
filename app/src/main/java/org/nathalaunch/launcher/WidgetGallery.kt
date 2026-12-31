@@ -37,6 +37,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal val GALLERY_PREVIEW_HEIGHT = 126.dp
+
 private data class ProviderChoice(val info: AppWidgetProviderInfo, val label: String, val app: String, val footprint: String)
 
 private fun MainActivity.loadChoices(): List<ProviderChoice> {
@@ -64,6 +66,10 @@ fun WidgetPicker(owner: String, replacing: Int?) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var confirm by remember { mutableStateOf<(() -> Unit)?>(null) }
     val state = rememberLazyGridState()
+    val home = owner.isEmpty() || owner.isHomeArea()
+    val draggable = replacing == null && home
+    val target = if (owner.isEmpty()) vm.setup.firstWidgetSpace() else owner
+    val wide = LocalWide.current
     val key = normalize(query)
     val choices by produceState<List<ProviderChoice>?>(null, host.widgets.revision, vm.resumeTick, vm.artVersion) {
         value = withContext(Dispatchers.IO) { runCatching { host.loadChoices() }.getOrDefault(emptyList()) }
@@ -80,7 +86,27 @@ fun WidgetPicker(owner: String, replacing: Int?) {
     fun pick(action: () -> Unit) {
         if (replacing != null) confirm = action else action()
     }
-    if (!vm.setup.canPlace(owner, replacing)) {
+    fun add(source: WidgetSource) {
+        if (target == null) {
+            host.message("Hold and drag to a space between favorites.")
+            return
+        }
+        pick {
+            if (replacing != null) {
+                when (source) {
+                    is WidgetSource.Preset -> host.widgets.addBuiltin(target, source.kind, replacing)
+                    is WidgetSource.Provider -> host.widgets.add(target, source.info, replacing)
+                    is WidgetSource.Placed -> Unit
+                }
+            } else {
+                val area = vm.setup.popup(target)
+                val layout = if (home && !wide && area.widgets.size < 2 &&
+                    area.layout == WidgetLayout.Adaptive) WidgetLayout.Column else null
+                host.placeWidget(source, WidgetDrop(target, layout = layout))
+            }
+        }
+    }
+    if (owner.isNotEmpty() && !vm.setup.canPlace(owner, replacing)) {
         Hint("This area has changed or is full. Go back to move or replace a widget.")
         return
     }
@@ -100,17 +126,21 @@ fun WidgetPicker(owner: String, replacing: Int?) {
     LazyVerticalGrid(columns = GridCells.Adaptive(132.dp), state = state, modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 14.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (native.isNotEmpty() && tab == 0) item(span = { GridItemSpan(maxLineSpan) }) { GalleryLabel("Nathalaunch") }
+        if (draggable) item(span = { GridItemSpan(maxLineSpan) }) {
+            GalleryLabel(if (target != null) "Tap to add or hold and drag to Home" else "Hold and drag between favorites")
+        } else if (native.isNotEmpty() && tab == 0) item(span = { GridItemSpan(maxLineSpan) }) { GalleryLabel("Nathalaunch") }
         items(native, key = { "local:" + it.name }) { kind ->
-            GalleryTile(kind.title, kind.description, onClick = {
-                pick { host.widgets.addBuiltin(owner, kind, replacing) }
-            }) { SampleWidget(kind, sample) }
+            val source = WidgetSource.Preset(kind)
+            GalleryTile(kind.title, kind.description, source.takeIf { draggable }, { add(source) }) {
+                SampleWidget(kind, sample)
+            }
         }
         if (installed.isNotEmpty() && tab == 0) item(span = { GridItemSpan(maxLineSpan) }) { GalleryLabel("Installed apps") }
         items(installed, key = { it.info.provider.flattenToString() }) { entry ->
-            GalleryTile(entry.label, entry.app + "  /  " + entry.footprint, onClick = {
-                pick { host.widgets.add(owner, entry.info, replacing) }
-            }) { AndroidPreview(entry.info) }
+            val source = WidgetSource.Provider(entry.info)
+            GalleryTile(entry.label, entry.app + "  /  " + entry.footprint, source.takeIf { draggable }, { add(source) }) {
+                AndroidPreview(entry.info)
+            }
         }
         if (choices == null && tab != 1) item(span = { GridItemSpan(maxLineSpan) }) {
             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -133,11 +163,14 @@ private fun GalleryLabel(label: String) {
 }
 
 @Composable
-private fun GalleryTile(title: String, subtitle: String, onClick: () -> Unit, preview: @Composable () -> Unit) {
+private fun GalleryTile(
+    title: String, subtitle: String, source: WidgetSource?, onClick: () -> Unit, preview: @Composable () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+    val drag = if (source != null) Modifier.widgetSource(source) else Modifier
+    Column(Modifier.fillMaxWidth().then(drag).clip(RoundedCornerShape(18.dp))
         .clickable(onClickLabel = "Choose $title", onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().height(126.dp).clip(RoundedCornerShape(18.dp))
+        Box(Modifier.fillMaxWidth().height(GALLERY_PREVIEW_HEIGHT).clip(RoundedCornerShape(18.dp))
             .background(colors.primaryContainer.copy(.58f)).clearAndSetSemantics {},
             contentAlignment = Alignment.Center) {
             Box(Modifier.fillMaxSize().padding(9.dp), contentAlignment = Alignment.Center) { preview() }

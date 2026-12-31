@@ -29,15 +29,15 @@ fun WidgetOverview() {
     val host = activity
     val dir = directory
     var adding by rememberSaveable { mutableStateOf(false) }
-    val popupIds = vm.setup.popups.filter { (id, p) -> id !in homeWidgetAreas && p.widgets.isNotEmpty() }.keys
+    val popupIds = vm.setup.popups.filter { (id, p) -> !id.isHomeArea() && p.widgets.isNotEmpty() }.keys
     fun edit(owner: String) {
         if (vm.setup.popup(owner).widgets.isEmpty()) vm.open(Page.WidgetPicker, owner)
         else vm.editArea(owner, host.widgets.selected(owner))
     }
     Caption("Home screen")
-    homeWidgetAreas.forEachIndexed { index, owner ->
+    vm.setup.homeAreas().forEachIndexed { index, owner ->
         val icon = listOf(Icons.Outlined.VerticalAlignTop, Icons.Outlined.Schedule, Icons.Outlined.Today,
-            Icons.Outlined.VerticalAlignBottom)[index]
+            Icons.Outlined.VerticalAlignBottom).getOrElse(index) { Icons.Outlined.Widgets }
         val ids = vm.setup.popup(owner).widgets
         val names = ids.map { widgetLabel(owner, it) }
         val empty = if (owner == CLOCK_WIDGET) "Use widgets instead of the clock" else "Add a widget"
@@ -55,7 +55,7 @@ fun WidgetOverview() {
     Option(Icons.Outlined.AutoAwesome, "Avoid duplicate details",
         "Hide repeated clock and agenda details above favorites and show only one set of playback controls.",
         vm.behavior.avoidRepeats) { vm.options { it.copy(avoidRepeats = !it.avoidRepeats) } }
-    Hint("Hold a widget to edit it. Each area fits up to $WIDGET_LIMIT widgets. Choose a stack, list or grid for each area.")
+    Hint("Hold a widget on Home to move or resize it. Each area fits up to $WIDGET_LIMIT widgets.")
     if (adding) TargetDialog(null, { adding = false }) { id -> adding = false; edit(id) }
 }
 

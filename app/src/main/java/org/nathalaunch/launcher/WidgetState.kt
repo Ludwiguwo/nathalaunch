@@ -3,6 +3,7 @@ package org.nathalaunch.launcher
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 
 const val ABOVE_WIDGETS = "above-clock"
@@ -11,12 +12,36 @@ const val WIDGET_LIMIT = 4
 val homeWidgetAreas = listOf(ABOVE_WIDGETS, CLOCK_WIDGET, HOME, BELOW_WIDGETS)
 val rotationIntervals = listOf(0, 15, 30, 60, 300)
 
+// Count favorites, not pixels or app IDs. A gap survives a rotation or a different number of columns.
+private const val GAP = "favorite-gap:"
+fun favoriteGap(count: Int) = GAP + count
+fun String.gapIndex(): Int? {
+    if (!startsWith(GAP)) return null
+    return removePrefix(GAP).toIntOrNull()?.takeIf { it in 1..3000 && this == favoriteGap(it) }
+}
+fun String.isHomeArea() = this in homeWidgetAreas || gapIndex() != null
+fun Setup.widgetGaps() = popups.keys.filter { it.gapIndex() != null && popup(it).widgets.isNotEmpty() }
+    .sortedBy { it.gapIndex() }
+fun Setup.homeAreas() = homeWidgetAreas + widgetGaps()
+
+data class WidgetRef(val owner: String, val id: Int)
+
+data class WidgetDrop(
+    val owner: String,
+    val before: Int? = null,
+    val layout: WidgetLayout? = null,
+    val position: Int? = null,
+)
+
+fun Setup.firstWidgetSpace(): String? = listOf(HOME, BELOW_WIDGETS, ABOVE_WIDGETS, CLOCK_WIDGET)
+    .firstOrNull { canPlace(it, null) }
+
 fun widgetAreaName(id: String) = when (id) {
     ABOVE_WIDGETS -> "Above clock"
     CLOCK_WIDGET -> "In place of clock"
     HOME -> "Below date"
     BELOW_WIDGETS -> "Below favorites"
-    else -> "Pop-up widgets"
+    else -> id.gapIndex()?.let { "After favorite $it" } ?: "Pop-up widgets"
 }
 
 @Serializable
@@ -81,11 +106,15 @@ data class WidgetSpec(
     val minutes: Int = 25,
     val endMillis: Long = 0,
     val pausedMillis: Long = 0,
+    // Percentage of the free space on the start side. Older layouts use their alignment preset.
+    val position: Int? = null,
 ) {
+    val horizontalPosition get() = position ?: align.ordinal * 50
     val heightRange get() = (kind?.minimum ?: 56)..540
 
     fun normalized() = copy(
         height = height.coerceIn(heightRange), width = width.coerceIn(50, 100),
+        position = position?.coerceIn(0, 100),
         inset = inset.coerceIn(0, 24), radius = radius.coerceIn(0, 40),
         opacity = opacity.coerceIn(0, 100), minutes = minutes.coerceIn(1, 120),
         color = if (color == 0) 0 else color or 0xff000000.toInt(),
@@ -93,7 +122,7 @@ data class WidgetSpec(
 
     // An allowlist, including on import, so backups cannot inject local data or start timers.
     fun template() = WidgetSpec(kind, height, width, align, inset, radius, surface, opacity, color,
-        analog = analog, seconds = seconds, daily = daily, minutes = minutes).normalized()
+        analog = analog, seconds = seconds, daily = daily, minutes = minutes, position = position).normalized()
 
     fun zoneId(): ZoneId = if (zone.isEmpty()) ZoneId.systemDefault()
         else runCatching { ZoneId.of(zone) }.getOrElse { ZoneId.systemDefault() }
@@ -149,11 +178,40 @@ fun Setup.moveWidget(owner: String, id: Int, target: String): Setup {
     return placeWidget(target, id, spec.height).copy(widgetSpecs = widgetSpecs + (id to spec))
 }
 
+/** Insert relative to a stable widget ID, even when Android setup returned after a layout change. */
+fun Setup.dropWidget(source: WidgetRef, drop: WidgetDrop): Setup {
+    val (from, id) = source
+    if (id !in popup(from).widgets || (from != drop.owner && !canPlace(drop.owner, null))) return this
+    val moved = moveWidget(from, id, drop.owner)
+    val placed = moved.withPopup(drop.owner) { target ->
+        val rest = target.widgets - id
+        val index = rest.indexOf(drop.before).takeIf { it >= 0 } ?: rest.size
+        val order = if (drop.before == id) target.widgets else rest.toMutableList().apply { add(index, id) }
+        target.copy(widgets = order, layout = drop.layout ?: target.layout)
+    }
+    return if (drop.position == null) placed else placed.changeWidget(id) { it.copy(position = drop.position) }
+}
+
+/** Resize from the original grab, not the last rounded frame. Keep the opposite side fixed. */
+fun WidgetSpec.resized(cell: Float, start: Float, end: Float, down: Float): WidgetSpec {
+    val height = (height + down.roundToInt()).coerceIn(heightRange)
+    if (cell <= 0f || (start == 0f && end == 0f)) return copy(height = height)
+    val minimum = minOf(cell, maxOf(112f, cell * .5f))
+    val original = (cell * width / 100f).coerceIn(minimum, cell)
+    val leading = (cell - original) * horizontalPosition / 100f
+    val newStart = (leading + start).coerceIn(0f, (leading + original - minimum).coerceAtLeast(0f))
+    val newEnd = (leading + original + end).coerceIn((newStart + minimum).coerceAtMost(cell), cell)
+    val percent = ((newEnd - newStart) * 100f / cell).roundToInt().coerceIn(50, 100)
+    val space = cell - maxOf(minimum, cell * percent / 100f)
+    val offset = if (space <= .01f) null else (newStart * 100f / space).roundToInt().coerceIn(0, 100)
+    return copy(height = height, width = percent, position = offset)
+}
+
 /** Only suppress repeated header details while a matching card is on the current page. */
 fun Setup.headerCards(wide: Boolean, selected: (String) -> Int): Set<Builtin> {
     if (!behavior.avoidRepeats) return emptySet()
     return buildSet {
-        for (area in homeWidgetAreas) {
+        for (area in homeAreas()) {
             val p = popup(area)
             val columns = p.layout.columns(wide, behavior.twoWidgets)
             val visible = if (p.layout.paged && p.widgets.size > columns) {
@@ -163,7 +221,7 @@ fun Setup.headerCards(wide: Boolean, selected: (String) -> Int): Set<Builtin> {
             for (id in visible) {
                 val kind = widgetSpecs[id]?.kind ?: continue
                 // The date and next event still belong at the top when their card is below favorites.
-                if (area != BELOW_WIDGETS || kind == Builtin.Music) add(kind)
+                if (area != BELOW_WIDGETS && area.gapIndex() == null || kind == Builtin.Music) add(kind)
             }
         }
     }

@@ -52,6 +52,8 @@ class LauncherModel(application: Application) : AndroidViewModel(application) {
     var loaded by mutableStateOf(false)
         private set
     var allApps by mutableStateOf(false)
+    var selectedWidget by mutableStateOf<WidgetRef?>(null)
+        private set
     var panelStack = mutableStateListOf<Panel>()
         private set
     val current get() = panelStack.lastOrNull()
@@ -118,6 +120,7 @@ class LauncherModel(application: Application) : AndroidViewModel(application) {
         if (next == setup) return
         val previous = setup
         setup = next
+        selectedWidget?.let { if (it.id !in next.popup(it.owner).widgets) selectedWidget = null }
         prefs.edit { putString("setup", json.encodeToString(next)) }
         FocusAlerts.sync(getApplication(), previous, next)
     }
@@ -147,9 +150,21 @@ class LauncherModel(application: Application) : AndroidViewModel(application) {
     fun editPopup(id: String, change: (Popup) -> Popup) = update { it.withPopup(id, change) }
 
     fun open(page: Page, id: String = "", extra: String = "") {
+        selectedWidget = null
         if (page == Page.Search) query = extra
         val panel = Panel(page, id, extra)
         if (panel != current && panelStack.size < 20) panelStack.add(panel)
+    }
+
+    fun selectWidget(ref: WidgetRef?) {
+        if (ref != null) {
+            if (!ref.owner.isHomeArea() || ref.id !in setup.popup(ref.owner).widgets) return
+            panelStack.clear()
+            allApps = false
+            focusedLetter = null
+            query = ""
+        }
+        selectedWidget = ref
     }
 
     fun editArea(owner: String, widgetId: Int? = null) {
@@ -160,13 +175,15 @@ class LauncherModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun back() {
-        if (panelStack.isNotEmpty()) {
+        if (selectedWidget != null) selectedWidget = null
+        else if (panelStack.isNotEmpty()) {
             if (current?.page == Page.Pin) pinRequest = null
             panelStack.removeAt(panelStack.lastIndex)
         } else home()
     }
 
     fun showAllApps() {
+        selectedWidget = null
         panelStack.clear()
         allApps = true
         focusedLetter = null
@@ -175,6 +192,7 @@ class LauncherModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun home() {
+        selectedWidget = null
         panelStack.clear()
         pinRequest = null
         allApps = false

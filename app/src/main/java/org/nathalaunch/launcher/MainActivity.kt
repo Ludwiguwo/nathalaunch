@@ -100,7 +100,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         if (handlePin(intent) || handleLink(intent)) return
         if (!vm.setup.ready) return
-        if (stillVisible && intent.hasCategory(Intent.CATEGORY_HOME) && !vm.allApps && vm.current == null && vm.behavior.swipeSearch) {
+        if (vm.selectedWidget != null || widgets.touch.drag != null) {
+            widgets.touch.cancel()
+            vm.home()
+        } else if (stillVisible && intent.hasCategory(Intent.CATEGORY_HOME) && !vm.allApps && vm.current == null && vm.behavior.swipeSearch) {
             vm.open(Page.Search)
         } else if (stillVisible || SystemClock.elapsedRealtime() - leftAt > 3000 || vm.current != null) {
             vm.home()
@@ -149,6 +152,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         stillVisible = false
+        widgets.touch.cancel()
         widgets.stop()
         super.onStop()
     }
@@ -167,6 +171,7 @@ class MainActivity : ComponentActivity() {
         }
         val code = event.keyCode
         if (code == KeyEvent.KEYCODE_ESCAPE) {
+            widgets.touch.cancel()
             vm.back()
             return true
         }

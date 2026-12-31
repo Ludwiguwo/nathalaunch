@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -25,13 +26,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -54,44 +57,57 @@ fun LauncherRoot() {
     }
     val start = !vm.setup.ready
     val page = vm.current
-    BackHandler(enabled = page != null || vm.allApps || vm.wantsRole || (vm.defaultHome && !start)) {
+    val home = rememberLazyListState()
+    val touch = host.widgets.touch
+    BackHandler(enabled = vm.selectedWidget != null || touch.drag != null ||
+        page != null || vm.allApps || vm.wantsRole || (vm.defaultHome && !start)) {
         when {
+            touch.drag != null || touch.resizing != null -> touch.cancel()
+            vm.selectedWidget != null -> vm.selectWidget(null)
             page != null -> vm.back()
             vm.wantsRole -> vm.wantsRole = false
             else -> vm.home()
         }
     }
     CompositionLocalProvider(LocalNotices provides notices, LocalDigest provides digest, LocalWave provides remember { WaveMotion() }) {
-        if (!vm.loaded) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.size(28.dp), color = accent)
-            }
-        } else {
-            if (start) FavoriteEditor(firstRun = true)
-            else {
-                val hidden = page?.page == Page.Search || page?.page == Page.Favorites
-                val desktop = if (page == null) Modifier else Modifier.clearAndSetSemantics { }
-                Box(desktop.graphicsLayer { alpha = if (hidden) 0f else 1f }) { Desktop() }
-            }
-            if (page != null) {
-                val holder = rememberSaveableStateHolder()
-                val keys = remember { mutableSetOf<String>() }
-                val stack = vm.panelStack.mapIndexed { i, panel -> "$i/" + panel.page.name + "/" + panel.id }
-                SideEffect {
-                    (keys - stack.toSet()).forEach { holder.removeState(it); keys.remove(it) }
-                    keys.add(stack.last())
+        Box(Modifier.fillMaxSize().watchWidgetDrag(home)) {
+            if (!vm.loaded) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(28.dp), color = accent)
                 }
-                holder.SaveableStateProvider(stack.last()) { PanelHost(page) }
-            }
-            if (vm.wantsRole && !vm.defaultHome) {
-                AlertDialog(
-                    onDismissRequest = { vm.wantsRole = false },
-                    icon = { Icon(Icons.Outlined.Home, null) },
-                    title = { Text("Use Nathalaunch as Home?") },
-                    text = { Text("Choose Nathalaunch in the Android Home app picker. You can switch back in Android settings at any time.") },
-                    confirmButton = { TextButton(onClick = host::chooseHome) { Text("Choose Home") } },
-                    dismissButton = { TextButton(onClick = { vm.wantsRole = false }) { Text("Try it first") } },
-                )
+            } else {
+                if (start) FavoriteEditor(firstRun = true)
+                else {
+                    val hidden = page?.page == Page.Search || page?.page == Page.Favorites
+                    val desktop = if (page == null && vm.selectedWidget == null) Modifier else Modifier.clearAndSetSemantics { }
+                    Box(desktop.graphicsLayer { alpha = if (hidden) 0f else 1f }) { Desktop(home) }
+                }
+                if (page != null) {
+                    val holder = rememberSaveableStateHolder()
+                    val keys = remember { mutableSetOf<String>() }
+                    val stack = vm.panelStack.mapIndexed { i, panel -> "$i/" + panel.page.name + "/" + panel.id }
+                    SideEffect {
+                        (keys - stack.toSet()).forEach { holder.removeState(it); keys.remove(it) }
+                        keys.add(stack.last())
+                    }
+                    holder.SaveableStateProvider(stack.last()) {
+                        if (page.page == Page.WidgetPicker) {
+                            // Keep the gallery's pointer stream alive until the drag ends.
+                            Box(Modifier.graphicsLayer { alpha = if (touch.drag == null) 1f else 0f }) { PanelHost(page) }
+                        } else PanelHost(page)
+                    }
+                }
+                HomeWidgetOverlay(home)
+                if (vm.wantsRole && !vm.defaultHome) {
+                    AlertDialog(
+                        onDismissRequest = { vm.wantsRole = false },
+                        icon = { Icon(Icons.Outlined.Home, null) },
+                        title = { Text("Use Nathalaunch as Home?") },
+                        text = { Text("Choose Nathalaunch in the Android Home app picker. You can switch back in Android settings at any time.") },
+                        confirmButton = { TextButton(onClick = host::chooseHome) { Text("Choose Home") } },
+                        dismissButton = { TextButton(onClick = { vm.wantsRole = false }) { Text("Try it first") } },
+                    )
+                }
             }
         }
     }
@@ -100,12 +116,11 @@ fun LauncherRoot() {
 private data class ListLine(val section: String, val items: List<Entry> = emptyList())
 
 @Composable
-private fun Desktop() {
+private fun Desktop(home: LazyListState) {
     val host = activity
     val vm = model
     val dir = directory
     val wide = LocalWide.current
-    val home = rememberLazyListState()
     val apps = rememberLazyListState()
     val lines = remember(dir.sections, wide) {
         buildList {
@@ -163,7 +178,8 @@ private fun Desktop() {
                     item("footer") { ListFooter() }
                 }
             }
-            WaveRails(letters, vm.focusedLetter ?: active) { group ->
+            val arranging = vm.selectedWidget != null || host.widgets.touch.drag != null
+            if (!arranging) WaveRails(constraints.maxWidth.toFloat(), letters, vm.focusedLetter ?: active) { group ->
                 when (group) {
                     STAR -> {
                         vm.allApps = false
@@ -183,7 +199,7 @@ private fun Desktop() {
             LaunchedEffect(col, col.isScrollInProgress) {
                 if (col.isScrollInProgress) vm.focusedLetter = null
             }
-            if (vm.look.quickButton && !vm.allApps) {
+            if (vm.look.quickButton && !vm.allApps && !arranging) {
                 val left = vm.look.alphabet == LetterSide.Left
                 QuickButton(Modifier.align(if (left) Alignment.BottomStart else Alignment.BottomEnd)
                     .padding(horizontal = 27.dp + railPadding, vertical = 23.dp))
@@ -204,7 +220,7 @@ private fun Modifier.launchGestures(vm: LauncherModel, host: MainActivity, dir: 
                 val delta = change.position - down.position
                 if (abs(delta.x) > 30.dp.toPx() && abs(delta.x) > abs(delta.y)) moved = true
                 if (!change.pressed) {
-                    if (host.widgets.lastTouch == down.uptimeMillis) break
+                    if (host.widgets.lastTouch == down.uptimeMillis || vm.selectedWidget != null || vm.current != null) break
                     if (moved || abs(delta.y) < abs(delta.x) * 1.5f || change.uptimeMillis - down.uptimeMillis > 1050) break
                     val up = delta.y < 0
                     val room = if (up) canUp else canDown
@@ -226,25 +242,55 @@ private fun FavoriteColumn(state: LazyListState, modifier: Modifier, padding: Pa
     val wide = LocalWide.current
     val daily = LocalDaily.current
     val entries = dir.homeEntries(vm.setup, vm.usage, daily.headphones)
-    val rows = entries.chunked(if (wide) 2 else 1)
     val digest = LocalDigest.current
-    val cards = vm.setup.headerCards(wide, activity.widgets::selected)
-    LazyColumn(modifier, state = state, contentPadding = padding) {
-        if (vm.setup.popup(ABOVE_WIDGETS).widgets.isNotEmpty()) item(ABOVE_WIDGETS) { WidgetStack(ABOVE_WIDGETS) }
-        item("header") { HomeHeader(cards) }
-        if (vm.setup.popup(HOME).widgets.isNotEmpty()) item(HOME) { WidgetStack(HOME) }
-        if (Builtin.Music !in cards) daily.player?.let { player ->
-            item("media") { MediaCard(player) }
+    val controller = activity.widgets
+    val cards = vm.setup.headerCards(wide, controller::selected)
+    val rows = buildList {
+        val setup = vm.setup
+        if (setup.popup(ABOVE_WIDGETS).widgets.isNotEmpty()) add(HomeRow(ABOVE_WIDGETS))
+        add(HomeRow("header"))
+        if (setup.popup(HOME).widgets.isNotEmpty()) add(HomeRow(HOME))
+        if (Builtin.Music !in cards && daily.player != null) add(HomeRow("media"))
+        val gaps = setup.widgetGaps().iterator()
+        fun nextGap() = if (gaps.hasNext()) gaps.next() else null
+        var gap = nextGap()
+        var count = 0
+        for (row in entries.chunked(if (wide) 2 else 1)) {
+            val before = if (count == 0) HOME else favoriteGap(count)
+            count += row.size
+            val after = if (count == entries.size) BELOW_WIDGETS else favoriteGap(count)
+            add(HomeRow(row.first().id, row, before, after))
+            while (gap != null && checkNotNull(gap.gapIndex()) <= count) {
+                add(HomeRow(gap))
+                gap = nextGap()
+            }
         }
-        items(rows.size, key = { rows[it].first().id }) { i -> AppLine(rows[i], wide, favorite = true) }
-        if (rows.isEmpty()) item {
-            HomeLink(Icons.Outlined.Add, "Choose favorites") { vm.open(Page.Favorites) }
-            HomeLink(Icons.Outlined.Apps, "All apps") { vm.showAllApps() }
+        if (entries.isEmpty()) add(HomeRow("empty", before = HOME, after = BELOW_WIDGETS))
+        // A shorter favorites list must never strand a widget.
+        while (gap != null) {
+            add(HomeRow(gap))
+            gap = nextGap()
         }
-        if (vm.setup.popup(BELOW_WIDGETS).widgets.isNotEmpty()) item(BELOW_WIDGETS) { WidgetStack(BELOW_WIDGETS) }
-        if (digest.isNotEmpty() && (!vm.behavior.scheduledSummary || daily.now >= vm.behavior.summaryDue)) item {
-            HomeLink(Icons.Outlined.NotificationsNone, "Notification summary (" + digest.size + ")") {
-                vm.open(Page.Shade, "digest")
+        if (setup.popup(BELOW_WIDGETS).widgets.isNotEmpty()) add(HomeRow(BELOW_WIDGETS))
+        if (digest.isNotEmpty() && (!vm.behavior.scheduledSummary || daily.now >= vm.behavior.summaryDue)) {
+            add(HomeRow("digest"))
+        }
+    }
+    SideEffect { controller.touch.rows = rows }
+    val list = modifier.onGloballyPositioned { controller.touch.viewport = it.boundsInRoot() }
+    LazyColumn(list, state = state, contentPadding = padding) {
+        items(rows, key = { it.key }) { row ->
+            when (row.key) {
+                "header" -> HomeHeader(cards)
+                "media" -> daily.player?.let { MediaCard(it) }
+                "empty" -> {
+                    HomeLink(Icons.Outlined.Add, "Choose favorites") { vm.open(Page.Favorites) }
+                    HomeLink(Icons.Outlined.Apps, "All apps") { vm.showAllApps() }
+                }
+                "digest" -> HomeLink(Icons.Outlined.NotificationsNone, "Notification summary (" + digest.size + ")") {
+                    vm.open(Page.Shade, "digest")
+                }
+                else -> if (row.apps.isEmpty()) WidgetStack(row.key) else AppLine(row.apps, wide, favorite = true)
             }
         }
     }

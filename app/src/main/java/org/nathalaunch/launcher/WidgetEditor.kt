@@ -53,6 +53,7 @@ fun WidgetSettings(owner: String, selected: Int?) {
     val spec = vm.setup.widget(owner, id)
     var moving by rememberSaveable(id) { mutableStateOf(false) }
     var removing by rememberSaveable(id) { mutableStateOf(false) }
+    var expanded by rememberSaveable(owner) { mutableStateOf(false) }
     var tab by rememberSaveable(owner) { mutableIntStateOf(0) }
     var draft by remember(id, spec) { mutableStateOf(spec) }
     val scroll = rememberScrollState()
@@ -67,7 +68,7 @@ fun WidgetSettings(owner: String, selected: Int?) {
         vm.editArea(owner, widget)
     }
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (ids.size > 1 || !owner.isHomeArea()) Row(Modifier.fillMaxWidth().padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             LazyRow(Modifier.weight(1f), state = chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(ids, key = { _, widget -> widget }) { index, widget ->
                     val label = widgetLabel(owner, widget)
@@ -82,21 +83,31 @@ fun WidgetSettings(owner: String, selected: Int?) {
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(bottom = 16.dp)) {
-            key(id) {
-                LivePreview(owner, id, draft, area, resizing = tab == 1,
-                    preview = { draft = it }, commit = ::commit)
-            }
-            PrimaryTabRow(tab) {
-                listOf("Content", "Size", "Style", "Layout").forEachIndexed { index, label ->
-                    Tab(index == tab, onClick = { tab = index }, text = { Text(label, fontSize = 13.sp, maxLines = 1) })
+            key(id) { ContentOptions(owner, id, spec) }
+            if (owner.isHomeArea()) {
+                Option(Icons.Outlined.OpenWith, "Move and resize on Home") {
+                    host.widgets.select(owner, id)
+                    vm.selectWidget(WidgetRef(owner, id))
                 }
             }
-            key(id, tab) {
-                when (tab) {
-                    0 -> ContentOptions(owner, id, spec)
-                    1 -> SizeOptions(id, draft, { draft = it }, { commit(draft) }, ::commit)
-                    2 -> StyleOptions(draft, { draft = it }, { commit(draft) }, ::commit)
-                    else -> AreaOptions(owner, id, ::select)
+            Option(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                if (expanded) "Fewer options" else "More options") { expanded = !expanded }
+            if (expanded) {
+                key(id) {
+                    LivePreview(owner, id, draft, area, resizing = tab == 0,
+                        preview = { draft = it }, commit = ::commit)
+                }
+                PrimaryTabRow(tab) {
+                    listOf("Size", "Style", "Layout").forEachIndexed { index, label ->
+                        Tab(index == tab, onClick = { tab = index }, text = { Text(label, maxLines = 1) })
+                    }
+                }
+                key(id, tab) {
+                    when (tab) {
+                        0 -> SizeOptions(id, draft, { draft = it }, { commit(draft) }, ::commit)
+                        1 -> StyleOptions(draft, { draft = it }, { commit(draft) }, ::commit)
+                        else -> AreaOptions(owner, id, ::select)
+                    }
                 }
             }
         }
@@ -141,7 +152,7 @@ private fun LivePreview(
     val screen = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
     val density = androidx.compose.ui.platform.LocalDensity.current
     val width = with(density) { screen.width.toDp() }
-    val home = owner in homeWidgetAreas
+    val home = owner.isHomeArea()
     val side = if (wide) width * .085f else maxOf(44.dp, width * .118f)
     val available = if (home) width - side * 2 else minOf(width, 640.dp) - 44.dp
     val columns = if (area.widgets.size == 1) 1 else area.layout.columns(home && wide, vm.behavior.twoWidgets)
@@ -241,11 +252,13 @@ private fun SizeOptions(
     LiveRange("Width", spec.width, 50..100, "%", finish) { preview(spec.copy(width = it)) }
     if (spec.width < 100) {
         Caption("Alignment")
-        Options(WidgetAlign.entries.map { it.name }, spec.align.ordinal) { commit(spec.copy(align = WidgetAlign.entries[it])) }
+        Options(WidgetAlign.entries.map { it.name }, listOf(0, 50, 100).indexOf(spec.horizontalPosition)) {
+            commit(spec.copy(align = WidgetAlign.entries[it], position = null))
+        }
     }
     LiveRange("Inner padding", spec.inset, 0..24, commit = finish) { preview(spec.copy(inset = it)) }
     Option(Icons.Outlined.Restore, "Reset size") {
-        commit(spec.copy(height = normal, width = 100, align = WidgetAlign.Center, inset = 0))
+        commit(spec.copy(height = normal, width = 100, align = WidgetAlign.Center, position = null, inset = 0))
     }
 }
 
@@ -275,7 +288,7 @@ private fun AreaOptions(owner: String, selected: Int, select: (Int) -> Unit) {
     val area = vm.setup.popup(owner)
     val ids = area.widgets
     val layout = area.layout
-    val home = owner in homeWidgetAreas
+    val home = owner.isHomeArea()
     Caption("Layout for this area")
     Options(WidgetLayout.entries.map { it.title }, layout.ordinal) { index ->
         vm.editPopup(owner) { it.copy(layout = WidgetLayout.entries[index]) }

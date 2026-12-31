@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -44,16 +46,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @Composable
-fun WidgetStack(owner: String) {
+fun WidgetStack(owner: String, modifier: Modifier = Modifier) {
     val vm = model
     val popup = vm.setup.popup(owner)
     if (popup.widgets.isEmpty()) return
     // AppWidgetHost owns a single listener per ID. The editor takes it over while visible.
     if (vm.current?.let { it.page == Page.WidgetList && it.id == owner } == true) return
-    val columns = popup.layout.columns(LocalWide.current && owner in homeWidgetAreas, vm.behavior.twoWidgets)
+    val columns = popup.layout.columns(LocalWide.current && owner.isHomeArea(), vm.behavior.twoWidgets)
     val rows = popup.widgets.chunked(columns)
-    val visible = if (owner in homeWidgetAreas) vm.current == null else vm.current?.page == Page.Popup
-    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val visible = if (owner.isHomeArea()) vm.current == null && vm.selectedWidget == null else vm.current?.page == Page.Popup
+    Column(modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (popup.layout.paged && rows.size > 1) {
             key(owner, rows) { WidgetPager(owner, popup, rows, columns, visible) }
         } else {
@@ -72,7 +74,8 @@ private fun WidgetRow(owner: String, ids: List<Int>, columns: Int, visible: Bool
         ids.forEach { id ->
             key(id) {
                 Box(Modifier.weight(1f)) {
-                    WidgetFrame(owner, id, vm.setup.widget(owner, id), active = visible)
+                    val spec = activity.widgets.touch.spec(vm.setup, owner, id)
+                    WidgetFrame(owner, id, spec, active = visible)
                 }
             }
         }
@@ -89,8 +92,13 @@ private fun WidgetPager(owner: String, popup: Popup, rows: List<List<Int>>, colu
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current
     val settled = pager.settledPage.coerceIn(rows.indices)
-    val height = rows[pager.currentPage.coerceIn(rows.indices)].maxOf { vm.setup.widget(owner, it).height }
+    val height = rows[pager.currentPage.coerceIn(rows.indices)].maxOf { controller.touch.spec(vm.setup, owner, it).height }
     val animated by animateDpAsState(height.dp, tween(220), label = "Widget height")
+    val editing = vm.selectedWidget?.takeIf { it.owner == owner }
+    LaunchedEffect(editing) {
+        val page = rows.indexOfFirst { editing?.id in it }
+        if (page >= 0 && page != pager.currentPage) pager.scrollToPage(page)
+    }
     LaunchedEffect(settled) { controller.select(owner, rows[settled].first()) }
     val focused = LocalWindowInfo.current.isWindowFocused
     LaunchedEffect(visible, focused, popup.rotateSeconds, controller.lastTouch, lifecycle) {
@@ -107,7 +115,8 @@ private fun WidgetPager(owner: String, popup: Popup, rows: List<List<Int>>, colu
         }
     }
     Column(Modifier.fillMaxWidth()) {
-        HorizontalPager(pager, Modifier.fillMaxWidth().height(animated), pageSpacing = 12.dp) { index ->
+        val currentHeight = if (editing == null) animated else height.dp
+        HorizontalPager(pager, Modifier.fillMaxWidth().height(currentHeight), pageSpacing = 12.dp) { index ->
             Box(Modifier.wrapContentHeight(unbounded = true)) {
                 WidgetRow(owner, rows[index], columns, visible && index == settled)
             }
@@ -121,7 +130,7 @@ private fun WidgetPager(owner: String, popup: Popup, rows: List<List<Int>>, colu
                             selected = settled == page
                         }.clickable { scope.launch { pager.animateScrollToPage(page) } },
                         contentAlignment = Alignment.Center) {
-                        val color = if (owner in homeWidgetAreas) ink else MaterialTheme.colorScheme.onSurface
+                        val color = if (owner.isHomeArea()) ink else MaterialTheme.colorScheme.onSurface
                         Box(Modifier.size(if (settled == page) 18.dp else 6.dp, 6.dp).clip(CircleShape)
                             .background(color.copy(if (settled == page) .95f else .42f)))
                     }
@@ -166,25 +175,33 @@ fun WidgetFrame(
     val vm = model
     val controller = activity.widgets
     val colors = palette(spec)
-    val alignment = when (spec.align) {
-        WidgetAlign.Start -> Alignment.CenterStart
-        WidgetAlign.Center -> Alignment.Center
-        WidgetAlign.End -> Alignment.CenterEnd
-    }
+    val alignment = BiasAlignment(spec.horizontalPosition / 50f - 1f, 0f)
+    val home = owner.isHomeArea()
+    val ref = WidgetRef(owner, id)
     val edit = { vm.editArea(owner, id) }
-    val interact = if (editing || sample) Modifier else Modifier
-        .semantics { customActions = listOf(CustomAccessibilityAction("Edit widget") { edit(); true }) }
-        .widgetGesture(controller, id, spec.kind != null, edit)
+    val interact = when {
+        editing || sample -> Modifier
+        home -> Modifier.semantics {
+            customActions = listOf(
+                CustomAccessibilityAction("Move or resize widget") { vm.selectWidget(ref); true },
+                CustomAccessibilityAction("Edit widget") { edit(); true },
+            )
+        }.graphicsLayer { alpha = if (controller.touch.drag?.ref == ref) .2f else 1f }
+            .widgetSource(WidgetSource.Placed(ref))
+        else -> Modifier.semantics {
+            customActions = listOf(CustomAccessibilityAction("Edit widget") { edit(); true })
+        }.widgetGesture(controller, id, spec.kind != null, edit)
+    }
     BoxWithConstraints(Modifier.fillMaxWidth().height(spec.height.dp), contentAlignment = alignment) {
         val width = (maxWidth * (spec.width / 100f)).coerceAtLeast(minOf(112.dp, maxWidth))
         val inset = minOf(spec.inset.dp, ((width - 100.dp) / 2).coerceAtLeast(0.dp),
             ((maxHeight - (spec.kind?.minimum ?: 48).dp) / 2).coerceAtLeast(0.dp))
-        Box(Modifier.width(width).fillMaxHeight().clip(RoundedCornerShape(spec.radius.dp))
-            .background(colors.background).then(interact).padding(inset), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(width).fillMaxHeight().then(interact).clip(RoundedCornerShape(spec.radius.dp))
+            .background(colors.background).padding(inset), contentAlignment = Alignment.Center) {
             CompositionLocalProvider(LocalContentColor provides colors.content, LocalWidgetAccent provides colors.highlight) {
                 if (spec.kind != null) {
                     BuiltinCard(id, spec, active, sample)
-                } else AndroidWidget(id, active, if (editing) null else edit) {
+                } else AndroidWidget(id, active, if (editing || home) null else edit) {
                     vm.open(Page.WidgetPicker, owner, id.toString())
                 }
             }
